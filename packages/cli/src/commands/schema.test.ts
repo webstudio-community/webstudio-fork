@@ -160,8 +160,9 @@ test("prints compact mcp tool summaries as json by default", () => {
     })
   );
   // Publish validation and execution occupy about 1.5k characters. The copy
-  // tool adds its focused cross-project inputs to the overall handshake.
-  expect(JSON.stringify(handshakePayload).length).toBeLessThan(226_500);
+  // tool adds its focused cross-project inputs, and the fork adds its own
+  // publish target fields, to the overall handshake.
+  expect(JSON.stringify(handshakePayload).length).toBeLessThan(227_000);
   expect(
     JSON.stringify(
       handshakePayload.filter(
