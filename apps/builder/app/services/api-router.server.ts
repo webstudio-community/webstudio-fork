@@ -21,6 +21,7 @@ import {
   getProjectPublishJob,
   getProjectPublishLog,
   listProjectDomains,
+  AmbiguousPublishModeError,
   listProjectPublishes,
   publishProject,
   publishStaticProject,
@@ -1139,6 +1140,10 @@ export const apiRouter = router({
           domains: z.array(z.string()).optional(),
           message: z.string().optional(),
           idempotencyKey: z.string().optional(),
+          renderMode: z.enum(["ssg", "ssr"]).optional(),
+          host: z.enum(["local", "cloudflare", "coolify", "ssh"]).optional(),
+          coolifyWebhookUrl: z.string().optional(),
+          coolifyWebhookToken: z.string().optional(),
         }),
         projectIdInput.extend({
           target: z.literal("static"),
@@ -1178,7 +1183,15 @@ export const apiRouter = router({
             input.domains ?? getDefaultPublishDomains(project, input.target);
           assertPublishDomains({ auth, domains, project });
           const result = await publishProject(
-            { project, domains, target: input.target },
+            {
+              project,
+              domains,
+              target: input.target,
+              renderMode: input.renderMode,
+              host: input.host,
+              coolifyWebhookUrl: input.coolifyWebhookUrl,
+              coolifyWebhookToken: input.coolifyWebhookToken,
+            },
             ctx
           );
           return {
@@ -1190,6 +1203,9 @@ export const apiRouter = router({
               result.findings,
               allowPublishLogs
             ),
+            renderMode: result.renderMode,
+            host: result.host,
+            modeSource: result.modeSource,
             warning: result.deploymentNotImplemented
               ? "Publish was recorded locally, but the deployment service is not available in this environment."
               : undefined,
@@ -1203,6 +1219,9 @@ export const apiRouter = router({
                 allowPublishLogs
               ),
             };
+          }
+          if (error instanceof AmbiguousPublishModeError) {
+            return throwApiError("BAD_REQUEST", error.message);
           }
           throw error;
         }
