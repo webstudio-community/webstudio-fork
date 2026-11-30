@@ -1,0 +1,147 @@
+name: Promote regroup
+
+# Moves develop to a regroup/* or sync/rebase-* branch once its CI is green on
+# that commit and develop has not moved. Failures that also happen on the
+# upstream base commit do not block it.
+on:
+  workflow_run:
+    workflows: ["Main workflow"]
+    types: [completed]
+
+concurrency:
+  group: promote-regroup
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote regroup branch to develop
+    if: >-
+      (github.event.workflow_run.conclusion == 'success' ||
+       github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.event == 'pull_request' &&
+      (startsWith(github.event.workflow_run.head_branch, 'regroup/') ||
+       startsWith(github.event.workflow_run.head_branch, 'sync/rebase-'))
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.WORKFLOW_PAT }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      CI_RUN_ID: ${{ github.event.workflow_run.id }}
+      CI_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.WORKFLOW_PAT }}
+
+      - name: Promote
+        id: promote
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop main "$BRANCH"
+
+          if [ "$(git rev-parse "origin/$BRANCH")" != "$HEAD_SHA" ]; then
+            # Superseded push.
+            if [ "$CI_CONCLUSION" = failure ]; then
+              echo "RESULT=superseded" >> "$GITHUB_ENV"
+            else
+              echo "RESULT=branch-moved" >> "$GITHUB_ENV"
+            fi
+            echo "Branch moved since CI ran, not promoting."; exit 0
+          fi
+
+          CI_NOTE="CI green"
+          if [ "$CI_CONCLUSION" = failure ]; then
+            FAILED=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .name' | sort -u)
+            BASE=$(git merge-base origin/main "$HEAD_SHA")
+            BASE_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_WORKFLOW_ID/runs?head_sha=$BASE&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion != "cancelled")][0].id // empty')
+            if [ -z "$BASE_RUN" ]; then
+              FORK_FAILED="$FAILED"
+              WHY="no completed Main workflow run on main@${BASE:0:9} to compare with"
+            else
+              UPSTREAM_BAD=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN/jobs?per_page=100" \
+                --jq '.jobs[] | select(.conclusion != "success") | .name' | sort -u)
+              FORK_FAILED=$(comm -23 <(printf '%s\n' "$FAILED") <(printf '%s\n' "$UPSTREAM_BAD") | sed '/^$/d')
+              WHY="failing only on the fork branch (upstream run $BASE_RUN on main@${BASE:0:9} passes them)"
+            fi
+            if [ -n "$FORK_FAILED" ]; then
+              {
+                echo "RESULT=fork-failure"
+                echo "FAIL_DETAIL<<EOF_FAIL"
+                echo "Jobs $WHY:"
+                printf '%s\n' "$FORK_FAILED" | sed 's/^/- /'
+                echo "EOF_FAIL"
+              } >> "$GITHUB_ENV"
+              echo "Fork-specific CI failures, not promoting:"; printf '%s\n' "$FORK_FAILED"
+              exit 0
+            fi
+            CI_NOTE="CI red only on upstream failures (also failing on main@${BASE:0:9}: $(printf '%s' "$FAILED" | paste -sd, -))"
+            echo "CI_NOTE=$CI_NOTE" >> "$GITHUB_ENV"
+          fi
+
+          PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          [ -n "$PR" ] || { echo "RESULT=no-pr" >> "$GITHUB_ENV"; echo "No open PR for $BRANCH"; exit 0; }
+          echo "PR=$PR" >> "$GITHUB_ENV"
+          EXPECTED=$(gh pr view "$PR" --json body --jq .body \
+            | sed -n 's/^Expected-Develop: *\([0-9a-f]\{40\}\).*/\1/p' | head -1)
+          [ -n "$EXPECTED" ] || { echo "PR #$PR has no Expected-Develop line."; exit 1; }
+
+          TAG="backup/develop-$(date +%Y%m%d-%H%M)"
+          git tag "$TAG" "$EXPECTED" 2>/dev/null || git tag "$TAG" origin/develop
+          git push origin "$TAG"
+
+          # Fails if develop moved meanwhile.
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          git push --force-with-lease=develop:"$EXPECTED" origin "$HEAD_SHA":refs/heads/develop
+          echo "RESULT=promoted" >> "$GITHUB_ENV"
+
+          gh pr close "$PR" --delete-branch \
+            --comment "$CI_NOTE: develop promoted to $HEAD_SHA. Backup tag: $TAG."
+
+          case "$BRANCH" in sync/rebase-*)
+            for n in $(gh issue list --label sync-conflict --state open \
+                --json number --jq '.[].number'); do
+              gh issue close "$n" --comment \
+                "Resolved by $BRANCH (PR #$PR): $CI_NOTE, develop promoted to $HEAD_SHA. Backup tag: $TAG."
+            done ;;
+          esac
+
+      # The single report mail, once the outcome is known.
+      - name: Send final sync report
+        if: always() && startsWith(env.BRANCH, 'sync/rebase-') && env.RESULT != 'superseded'
+        env:
+          MAIL_WEBHOOK_URL: ${{ secrets.SYNC_MAIL_WEBHOOK_URL }}
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+        run: |
+          case "${RESULT:-}" in
+            promoted) STATUS="Fixed and promoted"
+              DETAIL="${CI_NOTE:-CI green}. develop now points to $HEAD_SHA. Backup tag: ${TAG:-n/a}. Open sync-conflict issues closed." ;;
+            fork-failure) STATUS="Manual review needed"
+              DETAIL=$(printf 'CI failed on %s for reasons not shared with upstream: develop was NOT updated.\n%s\nCI run: %s/%s/actions/runs/%s' \
+                "$BRANCH" "${FAIL_DETAIL:-}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CI_RUN_ID") ;;
+            branch-moved) STATUS="Manual review needed"
+              DETAIL="CI is green but $BRANCH moved after it ran: develop was NOT updated." ;;
+            no-pr) STATUS="Manual review needed"
+              DETAIL="No open PR exists for $BRANCH: develop was NOT updated." ;;
+            *) STATUS="Failed"
+              DETAIL="The promotion step failed (outcome: $PROMOTE_OUTCOME): develop was NOT updated. See $RUN_URL" ;;
+          esac
+          PR=${PR:-$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)}
+          BODY=$(gh pr view "${PR:-0}" --json body --jq .body 2>/dev/null | sed '/^Expected-Develop:/d' || true)
+          REPORT=$(printf 'Date: %s\nRepo: %s\nStatus: %s\n\n%s\nBranch: %s (PR #%s)\n\n--- ROUTINE REPORT (PR description) ---\n%s\n' \
+            "$(date +%F)" "$GITHUB_REPOSITORY" "$STATUS" "$DETAIL" "$BRANCH" "${PR:-?}" "$BODY")
+          jq -n \
+            --arg objet "[webstudio-fork] Sync upstream - $STATUS - $(date +%F)" \
+            --arg message "$(printf '%s' "$REPORT" | sed 's/$/<br>/')" \
+            '{objet: $objet, nom: "webstudio-sync-bot", email: "webstudio-sync-bot", message: $message}' \
+            | curl -fsS -X POST "$MAIL_WEBHOOK_URL" -H "Content-Type: application/json" -d @-
