@@ -6,6 +6,8 @@ import {
   type Instance,
   type Page,
   type Pages,
+  type Prop,
+  type Resource,
 } from "@webstudio-is/sdk";
 import { componentMetas } from "@webstudio-is/sdk-components-registry/metas";
 import { migrateResourceFormInstancesMutable } from "@webstudio-is/project-migrations";
@@ -689,199 +691,139 @@ test("allows valid autonomous custom elements and their children while flagging 
   ]);
 });
 
-test("ResourceForm with managed form submission is incompatible with SSG mode", () => {
+const auditForm = ({
+  component = "ResourceForm",
+  resources = [],
+  action,
+  renderMode = "ssg",
+}: {
+  component?: "ResourceForm" | "WebhookForm";
+  resources?: Array<Partial<Resource> & { id: string }>;
+  action?: Partial<Prop>;
+  renderMode?: "ssg" | "ssr";
+}) => {
+  const Form = createTemplateComponentFixture(component);
   const { instances, props } = renderData(
     <Body ws:id="body">
-      <ws.element ws:id="form" ws:component="ResourceForm" />
+      <Form ws:id="form" />
     </Body>
   );
-
-  props.set("action-prop", {
-    id: "action-prop",
-    instanceId: "form",
-    name: "action",
-    type: "json" as const,
-    value: [{ dataSourceId: "action-1" }],
-  });
-
-  const findings = runPrePublishAudit({
-    pages: createPages(marketEdgePage),
-    instances,
-    props,
-    dataSources: new Map(),
-    resources: new Map([
-      [
-        "action-1",
-        {
-          id: "action-1",
-          name: "Submit Action",
-          method: "post",
-          url: "https://example.com",
-          headers: [],
-        },
-      ],
-    ]),
-    assets: new Map(),
-    metas: componentMetas,
-    renderMode: "ssg",
-  });
-
-  expect(findings).toContainEqual({
-    ruleId: "ssg-incompatible-component",
-    severity: "warning",
-    message: expect.stringContaining(
-      "ResourceForm is not compatible with SSG mode"
-    ),
-    location: {
-      pageId: "marketedge",
-      pageName: "MarketEdge",
-      pagePath: "/marketedge",
+  if (action !== undefined) {
+    props.set("action", {
+      id: "action",
       instanceId: "form",
-      instanceSelector: expect.arrayContaining(["form"]),
-    },
-  });
-});
-
-test("ResourceForm in navigation mode (no action) is compatible with SSG", () => {
-  const { instances, props } = renderData(
-    <Body ws:id="body">
-      <ws.element ws:id="form" ws:component="ResourceForm" />
-    </Body>
-  );
-
-  const findings = runPrePublishAudit({
+      name: "action",
+      ...action,
+    } as Prop);
+  }
+  return runPrePublishAudit({
     pages: createPages(marketEdgePage),
     instances,
     props,
-    dataSources: new Map(),
-    resources: new Map(),
-    assets: new Map(),
-    metas: componentMetas,
-    renderMode: "ssg",
-  });
-
-  const ssgWarnings = findings.filter(
-    (f) => f.ruleId === "ssg-incompatible-component"
-  );
-  expect(ssgWarnings).toHaveLength(0);
-});
-
-test("ResourceForm with actions is compatible with SSR mode", () => {
-  const { instances, props } = renderData(
-    <Body ws:id="body">
-      <ws.element ws:id="form" ws:component="ResourceForm" />
-    </Body>
-  );
-
-  props.set("action-prop", {
-    id: "action-prop",
-    instanceId: "form",
-    name: "action",
-    type: "json" as const,
-    value: [{ dataSourceId: "action-1" }],
-  });
-
-  const findings = runPrePublishAudit({
-    pages: createPages(marketEdgePage),
-    instances,
-    props,
-    dataSources: new Map(),
-    resources: new Map([
-      [
-        "action-1",
+    dataSources: new Map(
+      resources.map(({ id }) => [
+        `${id}-source`,
         {
-          id: "action-1",
-          name: "Submit Action",
-          method: "post",
-          url: "https://example.com",
-          headers: [],
+          type: "resource",
+          id: `${id}-source`,
+          name: id,
+          scopeInstanceId: "form",
+          resourceId: id,
         },
-      ],
-    ]),
-    assets: new Map(),
-    metas: componentMetas,
-    renderMode: "ssr",
-  });
-
-  const ssgWarnings = findings.filter(
-    (f) => f.ruleId === "ssg-incompatible-component"
-  );
-  expect(ssgWarnings).toHaveLength(0);
-});
-
-test("WebhookForm without resource is incompatible with SSG mode", () => {
-  const { instances, props } = renderData(
-    <Body ws:id="body">
-      <ws.element ws:id="form" ws:component="WebhookForm" />
-    </Body>
-  );
-
-  const findings = runPrePublishAudit({
-    pages: createPages(marketEdgePage),
-    instances,
-    props,
-    dataSources: new Map(),
-    resources: new Map(),
-    assets: new Map(),
-    metas: componentMetas,
-    renderMode: "ssg",
-  });
-
-  expect(findings).toContainEqual({
-    ruleId: "ssg-incompatible-component",
-    severity: "warning",
-    message: expect.stringContaining(
-      "WebhookForm is not compatible with SSG mode"
+      ])
     ),
-    location: {
-      pageId: "marketedge",
-      pageName: "MarketEdge",
-      pagePath: "/marketedge",
-      instanceId: "form",
-      instanceSelector: expect.arrayContaining(["form"]),
-    },
-  });
-});
-
-test("WebhookForm with resource is compatible with SSG mode", () => {
-  const { instances, props } = renderData(
-    <Body ws:id="body">
-      <ws.element ws:id="form" ws:component="WebhookForm" />
-    </Body>
-  );
-
-  props.set("action-prop", {
-    id: "action-prop",
-    instanceId: "form",
-    name: "action",
-    type: "resource" as const,
-    value: "resource-1",
-  });
-
-  const findings = runPrePublishAudit({
-    pages: createPages(marketEdgePage),
-    instances,
-    props,
-    dataSources: new Map(),
-    resources: new Map([
-      [
-        "resource-1",
+    resources: new Map(
+      resources.map((resource) => [
+        resource.id,
         {
-          id: "resource-1",
-          name: "Email Resource",
+          name: resource.id,
           method: "post",
-          url: "https://example.com",
+          url: `"https://example.com"`,
           headers: [],
+          ...resource,
         },
-      ],
-    ]),
+      ])
+    ),
     assets: new Map(),
     metas: componentMetas,
-    renderMode: "ssg",
-  });
+    renderMode,
+  }).filter(({ ruleId }) => ruleId === "ssg-incompatible-component");
+};
 
-  const ssgWarnings = findings.filter(
-    (f) => f.ruleId === "ssg-incompatible-component"
-  );
-  expect(ssgWarnings).toHaveLength(0);
+const formAction = (...ids: string[]): Partial<Prop> => ({
+  type: "json",
+  value: ids.map((id) => ({ dataSourceId: `${id}-source` })),
+});
+
+test("accepts forms the browser can submit in SSG mode", () => {
+  expect(auditForm({})).toEqual([]);
+  expect(
+    auditForm({ resources: [{ id: "api" }], action: formAction("api") })
+  ).toEqual([]);
+  expect(
+    auditForm({
+      component: "WebhookForm",
+      resources: [{ id: "api" }],
+      action: { type: "resource", value: "api" },
+    })
+  ).toEqual([]);
+  expect(
+    auditForm({
+      component: "WebhookForm",
+      action: { type: "string", value: "https://example.com" },
+    })
+  ).toEqual([]);
+});
+
+test("blocks forms that send emails in SSG mode", () => {
+  const email = { id: "notify", control: "email" as const };
+  const resources = [{ id: "api" }, email];
+  const action = formAction("api", "notify");
+  expect(auditForm({ resources, action })).toEqual([
+    {
+      ruleId: "ssg-incompatible-component",
+      severity: "error",
+      message: expect.stringContaining('cannot send the email "notify"'),
+      location: {
+        pageId: "marketedge",
+        pageName: "MarketEdge",
+        pagePath: "/marketedge",
+        instanceId: "form",
+        instanceSelector: ["form", "body"],
+      },
+    },
+  ]);
+  expect(auditForm({ resources, action, renderMode: "ssr" })).toEqual([]);
+  expect(auditForm({ component: "WebhookForm" })).toMatchObject([
+    { severity: "error" },
+  ]);
+});
+
+test("blocks form actions depending on a server resource in SSG mode", () => {
+  expect(
+    auditForm({
+      resources: [
+        { id: "api", body: "$ws$dataSource$date__DASH__source.year" },
+        { id: "date", control: "system" },
+      ],
+      action: formAction("api"),
+    })
+  ).toMatchObject([{ severity: "error" }]);
+});
+
+test("warns about credentials exposed to visitors in SSG mode", () => {
+  const audit = (name: string) =>
+    auditForm({
+      resources: [{ id: "api", headers: [{ name, value: `"value"` }] }],
+      action: formAction("api"),
+    });
+  for (const name of ["Authorization", "X-API-Key", "apikey", "x-token"]) {
+    expect(audit(name)).toMatchObject([
+      {
+        severity: "warning",
+        message: expect.stringContaining("exposes credentials"),
+      },
+    ]);
+  }
+  expect(audit("Content-Type")).toEqual([]);
 });

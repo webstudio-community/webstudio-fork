@@ -211,6 +211,7 @@ export const getProjectDefaultRenderMode = () => {
         pages,
         instances: $instances.get(),
         props: $props.get(),
+        dataSources: $dataSources.get(),
         resources: $resources.get(),
       });
 };
