@@ -413,14 +413,30 @@ export const updateStatus = async (
     return { success: true, domain: domainRow };
   }
 
-  const statusResult = await context.domain.domainTrpc.getStatus.query({
+  // Never trust the in-memory cache for a status check: self-hosted
+  // verification re-checks the TXT record over real DNS instead.
+  let domainStatus: Status = "error";
+  let domainError: string | null = null;
+
+  const reVerifyResult = await context.domain.domainTrpc.create.mutate({
     domain,
+    txtRecord: projectDomain.txtRecord,
   });
-  if (statusResult.success === false) {
-    return statusResult;
+
+  if (reVerifyResult.success) {
+    domainStatus = "active";
+  } else {
+    domainError = reVerifyResult.error;
   }
 
-  const { data } = statusResult;
+  const data =
+    domainStatus === "error"
+      ? {
+          status: "error" as const,
+          error: domainError ?? "Unknown error",
+        }
+      : { status: domainStatus };
+
   const status = statusToStatusEnum(data.status);
   const error = data.status === "error" ? data.error : null;
 
