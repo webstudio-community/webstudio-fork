@@ -602,6 +602,8 @@ test("publishes saas project through shared domain service", async () => {
     domains: ["project.wstd.io", "example.com"],
     assetsDomain: "project.wstd.io",
     excludeWstdDomainFromSearch: true,
+    renderMode: "ssg",
+    host: "local",
   });
   expect(publish).toHaveBeenCalledWith({
     builderOrigin: "https://apps.webstudio.is",
@@ -609,6 +611,8 @@ test("publishes saas project through shared domain service", async () => {
     buildId: "build-prod",
     branchName: "main",
     destination: "saas",
+    renderMode: "ssg",
+    host: "local",
     logProjectName: "Project One - project-1",
   });
 });
@@ -635,6 +639,142 @@ test("reports local-dev publish when deployment publisher is unavailable", async
     build: { id: "build-prod" },
     deploymentNotImplemented: true,
   });
+});
+
+const publishWithHistory = async (
+  deployments: Array<Record<string, unknown>>,
+  input: Partial<Parameters<typeof publishProject>[0]> = {},
+  devBuild = devBuildRow
+) => {
+  const publish = vi.fn().mockResolvedValue({ success: true });
+  server.use(
+    projectHandler,
+    db.get("Build", ({ request }) => {
+      const { searchParams } = new URL(request.url);
+      if (searchParams.get("select") !== "deployment") {
+        return json([devBuild]);
+      }
+      expect(searchParams.get("publishStatus")).toBe("eq.PUBLISHED");
+      return json(
+        deployments.map((deployment) => ({
+          deployment: JSON.stringify({ destination: "saas", ...deployment }),
+        }))
+      );
+    }),
+    productionBuildHandler(() => {})
+  );
+  const result = await publishProject(
+    {
+      project: loadedProject,
+      domains: ["project.wstd.io", "example.com"],
+      target: "production",
+      ...input,
+    },
+    createPublishContext(publish)
+  );
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({
+      renderMode: result.renderMode,
+      host: result.host,
+    })
+  );
+  const { renderMode, host, modeSource } = result;
+  return { renderMode, host, modeSource };
+};
+
+test("reuses the mode of the live site over a newer staging publish", async () => {
+  const history = [
+    { domains: ["project.wstd.io"], renderMode: "ssg", host: "local" },
+    { domains: ["example.com"], renderMode: "ssr", host: "coolify" },
+    { domains: ["example.com"], renderMode: "ssg", host: "local" },
+  ];
+  const expected = {
+    renderMode: "ssr",
+    host: "coolify",
+    modeSource: "previous",
+  };
+  expect(await publishWithHistory(history)).toEqual(expected);
+  expect(
+    await publishWithHistory(history, {
+      domains: ["project.wstd.io"],
+      target: "staging",
+    })
+  ).toEqual(expected);
+});
+
+test("reuses the staging mode when no custom domain was published", async () => {
+  expect(
+    await publishWithHistory([
+      { domains: ["project.wstd.io"], renderMode: "ssr", host: "local" },
+    ])
+  ).toEqual({ renderMode: "ssr", host: "local", modeSource: "previous" });
+});
+
+test("explicit publish mode wins over the previous one", async () => {
+  const history = [
+    { domains: ["example.com"], renderMode: "ssr", host: "local" },
+  ];
+  expect(
+    await publishWithHistory(history, { renderMode: "ssg", host: "ssh" })
+  ).toEqual({ renderMode: "ssg", host: "ssh", modeSource: "explicit" });
+  expect(
+    await publishWithHistory(history, { renderMode: "ssg" })
+  ).toMatchObject({ renderMode: "ssg", host: "local" });
+});
+
+test("reads publish records created before the render mode and host split", async () => {
+  expect(
+    await publishWithHistory([{ domains: ["example.com"], buildMode: "ssr" }])
+  ).toMatchObject({ renderMode: "ssr", host: "local" });
+  expect(
+    await publishWithHistory([
+      { domains: ["example.com"], buildMode: "cloudflare" },
+    ])
+  ).toMatchObject({ renderMode: "ssg", host: "cloudflare" });
+  expect(
+    await publishWithHistory([{ domains: ["example.com"] }])
+  ).toMatchObject({ renderMode: "ssg", host: "local" });
+});
+
+test("rejects custom domains published with different modes", async () => {
+  const history = [
+    { domains: ["example.com"], renderMode: "ssr", host: "local" },
+    { domains: ["other.com"], renderMode: "ssg", host: "local" },
+  ];
+  const domains = ["example.com", "other.com"];
+  await expect(publishWithHistory(history, { domains })).rejects.toThrow(
+    "Pass renderMode explicitly"
+  );
+  expect(
+    await publishWithHistory(history, { domains, renderMode: "ssr" })
+  ).toMatchObject({ renderMode: "ssr", host: "local" });
+});
+
+test("first publish is static unless a component needs a server", async () => {
+  expect(await publishWithHistory([])).toEqual({
+    renderMode: "ssg",
+    host: "local",
+    modeSource: "default",
+  });
+  expect(
+    await publishWithHistory([], undefined, {
+      ...devBuildRow,
+      instances: JSON.stringify([
+        {
+          id: "body-1",
+          type: "instance",
+          component: "Body",
+          children: [{ type: "id", value: "form-1" }],
+        },
+        {
+          id: "form-1",
+          type: "instance",
+          component: "WebhookForm",
+          children: [],
+        },
+      ]),
+    })
+  ).toEqual({ renderMode: "ssr", host: "local", modeSource: "default" });
 });
 
 test("publishes static project through shared domain service", async () => {
@@ -808,6 +948,8 @@ test("lists non-static project publishes", async () => {
         version: 3,
         target: "production",
         domains: ["example.com", "www.example.com"],
+        renderMode: "ssg",
+        host: "local",
         createdAt: "2024-01-03T00:00:00.000Z",
       },
     ],
@@ -889,6 +1031,8 @@ test("preserves a production target with one explicit custom domain", async () =
         version: 3,
         target: "production",
         domains: ["example.com"],
+        renderMode: "ssg",
+        host: "local",
         createdAt: "2024-01-03T00:00:00.000Z",
       },
     ],

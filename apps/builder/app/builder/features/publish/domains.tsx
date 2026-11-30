@@ -46,6 +46,8 @@ import { $currentSystem } from "~/shared/system";
 import { getPublishUrl } from "./publish-url";
 import type { SessionPublish } from "./session-publishes";
 import { DomainStatusButton } from "./domain-status-button";
+import type { PublishHost } from "./publish-target";
+import { getSiteDnsRecord } from "./site-dns-record";
 
 export type Domain = Project["domainsVirtual"][number];
 
@@ -91,9 +93,20 @@ const shouldRefreshStatusOnOpen = ({
   return true;
 };
 
+// DNS still points at the previous host; publishing does not change it.
+// renderMode never affects DNS.
+const getDnsMayBeStale = (projectDomain: Domain, host: PublishHost) => {
+  const lastHost = projectDomain.latestBuildVirtual?.host;
+  return (
+    projectDomain.latestBuildVirtual?.publishStatus === "PUBLISHED" &&
+    lastHost != null &&
+    lastHost !== host
+  );
+};
 const getStatusText = (props: {
   projectDomain: Domain;
   isLoading: boolean;
+  host: PublishHost;
 }) => {
   const status = getStatus(props.projectDomain);
 
@@ -138,8 +151,25 @@ const getStatusText = (props: {
       break;
   }
 
+  const dnsMayBeStale = getDnsMayBeStale(props.projectDomain, props.host);
+  if (dnsMayBeStale) {
+    text = (
+      <>
+        {text}
+        <br />
+        <br />
+        The publishing destination has changed: the DNS record for this domain
+        may still point to its previous host. Please remember to update it.
+      </>
+    );
+  }
+
   return {
-    color: props.isLoading ? cssVar("--foreground-secondary") : color,
+    color: props.isLoading
+      ? cssVar("--foreground-secondary")
+      : dnsMayBeStale
+        ? cssVar("--foreground-warning")
+        : color,
     Icon,
     text: props.isLoading ? "Loading status..." : text,
   };
@@ -150,6 +180,7 @@ const StatusIcon = (props: {
   isLoading: boolean;
   latestPublish?: SessionPublish;
   onOpenReport?: (domain: string) => void;
+  host: PublishHost;
 }) => {
   const fallback = getStatusText(props);
   return (
@@ -170,6 +201,7 @@ const DomainItem = ({
   validatedDomains,
   onOpenReport,
   latestPublish,
+  host,
 }: {
   initiallyOpen: boolean;
   projectDomain: Domain;
@@ -178,6 +210,7 @@ const DomainItem = ({
   validatedDomains?: readonly string[];
   onOpenReport?: (domain: string) => void;
   latestPublish?: SessionPublish;
+  host: PublishHost;
 }) => {
   const status = getStatus(projectDomain);
   const authPermit = useStore($authPermit);
@@ -322,6 +355,7 @@ const DomainItem = ({
   const { color, text } = getStatusText({
     projectDomain,
     isLoading: false,
+    host,
   });
 
   const publisherHost = useStore($publisherHost);
@@ -344,47 +378,24 @@ const DomainItem = ({
     ttl: 300,
   };
 
-  // Entri supports CNAME, ALIAS and TXT only.
-  const entriRecords = isApexDomain
-    ? [
-        {
-          type: "TXT" as const,
-          host: "_webstudio_is",
-          value: projectDomain.expectedTxtRecord,
-          ttl: 300,
-        },
-      ]
-    : [
-        {
-          type: "CNAME" as const,
-          host: cname,
-          value: `${projectDomain.cname}.customers.${publisherHost}`,
-          ttl: 300,
-        },
-        {
-          type: "TXT" as const,
-          host: `_webstudio_is.${cname}`,
-          value: projectDomain.expectedTxtRecord,
-          ttl: 300,
-        },
-      ];
+  // Entri supports CNAME, ALIAS and TXT only, and no CNAME on a root domain.
+  const entriRecords =
+    siteRecord.type === "CNAME" && cname !== "@"
+      ? [
+          {
+            type: siteRecord.type,
+            host: cname,
+            value: siteRecord.value,
+            ttl: 300,
+          },
+          txtRecord,
+        ]
+      : [txtRecord];
 
-  const displayRecords: Array<{
-    type: string;
-    host: string;
-    value: string;
-    copyable: boolean;
-  }> = isApexDomain
-    ? [
-        { type: "A", host: "@", value: "your server IP", copyable: false },
-        {
-          type: "TXT",
-          host: "_webstudio_is",
-          value: projectDomain.expectedTxtRecord,
-          copyable: true,
-        },
-      ]
-    : entriRecords.map((r) => ({ ...r, copyable: true }));
+  const displayRecords = [
+    { ...siteRecord, host: cname, copyable: siteRecord.type === "CNAME" },
+    { ...txtRecord, copyable: true },
+  ];
 
   return (
     <CollapsibleDomainSection
@@ -411,6 +422,7 @@ const DomainItem = ({
             isLoading={isStatusLoading}
             onOpenReport={onOpenReport}
             latestPublish={latestPublish}
+            host={host}
           />
 
           <CopyToClipboard
@@ -630,6 +642,7 @@ type DomainsProps = {
   validatedDomains?: readonly string[];
   onOpenReport?: (domain: string) => void;
   sessionPublishes?: SessionPublish[];
+  host: PublishHost;
 };
 
 export const Domains = ({
@@ -640,6 +653,7 @@ export const Domains = ({
   validatedDomains,
   onOpenReport,
   sessionPublishes = [],
+  host,
 }: DomainsProps) => {
   return (
     <>
@@ -657,6 +671,7 @@ export const Domains = ({
               item.target === "site" &&
               item.domains.includes(projectDomain.domain)
           )}
+          host={host}
         />
       ))}
     </>

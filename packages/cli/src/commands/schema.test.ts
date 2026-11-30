@@ -163,7 +163,8 @@ test("prints compact mcp tool summaries as json by default", () => {
   // tool adds its focused cross-project inputs to the overall handshake. The
   // CSS-string update form and insert-fragment/insert-component/insert-html
   // rootStyleConflictResolution add compact schema fields. Keyframe list,
-  // rename, and deletion add their inputs.
+  // rename, and deletion add their inputs, and the fork adds its own publish
+  // target fields.
   expect(JSON.stringify(handshakePayload).length).toBeLessThan(238_000);
   expect(
     JSON.stringify(

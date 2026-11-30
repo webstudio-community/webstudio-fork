@@ -1,5 +1,5 @@
 /**
-  * Self-hosting domain router: verifies TXT ownership records with real DNS lookups.
+ * Self-hosting domain router: verifies TXT ownership records with real DNS lookups.
  */
 import { resolveTxt } from "node:dns/promises";
 import { z } from "zod";
@@ -16,7 +16,7 @@ const createOutput = <T extends z.ZodType>(data: T) =>
 
 export const domainRouter = router({
   /**
-      * Expects a TXT record at _webstudio-challenge.<domain>.
+   * Expects a TXT record at _webstudio_is.<domain>.
    */
   create: procedure
     .input(createInput)
@@ -46,42 +46,5 @@ export const domainRouter = router({
     .output(createOutput(z.optional(z.undefined())))
     .mutation(async () => {
       return { success: true };
-    }),
-  remove: procedure
-    .input(input)
-    .output(createOutput(z.optional(z.undefined())))
-    .mutation(async ({ input }) => {
-      verifiedDomains.delete(input.domain);
-      return { success: true };
-    }),
-
-  /**
-      * Re-checks DNS for domains not in the verified set (e.g. after a restart).
-   */
-  getStatus: procedure
-    .input(input)
-    .output(
-      createOutput(
-        z.discriminatedUnion("status", [
-          z.object({ status: z.enum(["active", "pending"]) }),
-          z.object({ status: z.enum(["error"]), error: z.string() }),
-        ])
-      )
-    )
-    .query(async ({ input }) => {
-      if (verifiedDomains.get(input.domain) === true) {
-        return {
-          success: true,
-          data: { status: "active" as const },
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          status: "error" as const,
-          error: `Domain ${input.domain} has not been verified. Please complete the TXT verification step first.`,
-        },
-      };
     }),
 });
