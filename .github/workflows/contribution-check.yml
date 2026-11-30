@@ -1,0 +1,111 @@
+name: Contribution check
+
+# Leaves one comment on external PRs that miss something, never fails them.
+# webstudio-self-host calls this workflow too.
+on:
+  # A read-only token can't comment on PRs from forks. Never check out or run
+  # the PR's code here.
+  pull_request_target:
+    types: [opened, edited, reopened]
+  workflow_call:
+
+permissions:
+  pull-requests: write
+
+jobs:
+  check:
+    name: Check external PR
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) == false
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    concurrency:
+      group: contribution-check-${{ github.event.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = "<!-- contribution-check -->";
+            const smallFixLines = 10;
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const defaultBranch = context.payload.repository.default_branch;
+            const body = (pr.body ?? "")
+              .replace(/\r/g, "")
+              .replace(/<!--[\s\S]*?-->/g, "");
+
+            const getSection = (title) => {
+              const [, rest] = body.split(new RegExp(`^## ${title}\\s*$`, "im"));
+              return (rest?.split(/^## /m)[0] ?? "")
+                .replace(/^- \[ \]\s*$/gm, "")
+                .replace(/^Patch:.*$/gm, "")
+                .trim();
+            };
+            const isSmallFix =
+              pr.additions + pr.deletions <= smallFixLines ||
+              /^- \[x\] small fix/im.test(body);
+            const hasIssue =
+              /(^|[\s(])([\w.-]+\/[\w.-]+)?#\d+\b/m.test(body) ||
+              /github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/.test(body);
+
+            const missing = [];
+            if (pr.base.ref !== defaultBranch) {
+              missing.push(
+                `The PR targets \`${pr.base.ref}\`. Please change its base to \`${defaultBranch}\`.`
+              );
+            }
+            if (getSection("What and why") === "") {
+              missing.push('The "What and why" section is empty or missing.');
+            }
+            if (getSection("How it was tested") === "") {
+              missing.push('The "How it was tested" section is empty or missing.');
+            }
+            if (hasIssue === false && isSmallFix === false) {
+              missing.push(
+                "No issue is linked. Add `Closes webstudio-community/webstudio-self-host#123`, or tick the small fix box if it is one."
+              );
+            }
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number: pr.number, per_page: 100 }
+            );
+            const previous = comments.find(
+              (comment) =>
+                comment.user?.type === "Bot" && comment.body?.includes(marker)
+            );
+            if (missing.length === 0) {
+              if (previous !== undefined) {
+                await github.rest.issues.deleteComment({
+                  owner,
+                  repo,
+                  comment_id: previous.id,
+                });
+              }
+              return;
+            }
+            const comment = [
+              marker,
+              "Thanks for your contribution! A few things would help the review:",
+              "",
+              ...missing.map((item) => `- ${item}`),
+              "",
+              `This does not block the PR, and this comment goes away once the description is updated. See the [contribution guide](https://github.com/${owner}/${repo}/blob/${defaultBranch}/CONTRIBUTING.md).`,
+            ].join("\n");
+            if (previous === undefined) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: comment,
+              });
+            } else if (previous.body !== comment) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: previous.id,
+                body: comment,
+              });
+            }
