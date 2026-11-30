@@ -126,6 +126,7 @@ const renderStatus = (
             isLoading={isLoading}
             latestPublish={latestPublish}
             onOpenReport={onOpenReport}
+            host="local"
           />
         </TooltipProvider>
       </div>
@@ -255,6 +256,7 @@ const renderDomains = (
           domains={domains}
           refresh={refresh}
           project={project}
+          host="local"
         />
       </TooltipProvider>
     );
