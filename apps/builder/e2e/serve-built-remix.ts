@@ -3,7 +3,7 @@ import { createRequestHandler as createExpressRequestHandler } from "@remix-run/
 import type { ServerBuild } from "@remix-run/server-runtime";
 import express from "express";
 import { matchRoutes, type RouteObject } from "react-router-dom";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,14 +19,19 @@ const start = async () => {
   // and e2e/setup.ts.
   process.env.NODE_TLS_REJECT_UNAUTHORIZED ??= "0";
   const serverDirectory = path.resolve("build/server");
-  const builds = await Promise.all(
-    readdirSync(serverDirectory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map(async (entry) => {
-        const filename = path.join(serverDirectory, entry.name, "index.js");
-        return (await import(pathToFileURL(filename).href)) as ServerBuild;
-      })
-  );
+
+  // Standard Vite build: a single build/server/index.js.
+  const directEntry = path.join(serverDirectory, "index.js");
+  const builds = existsSync(directEntry)
+    ? [(await import(pathToFileURL(directEntry).href)) as ServerBuild]
+    : await Promise.all(
+        readdirSync(serverDirectory, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map(async (entry) => {
+            const filename = path.join(serverDirectory, entry.name, "index.js");
+            return (await import(pathToFileURL(filename).href)) as ServerBuild;
+          })
+      );
   const [build] = builds;
   if (build === undefined) {
     throw new Error(`Could not find server build in ${serverDirectory}`);

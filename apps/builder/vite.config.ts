@@ -37,7 +37,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       remix({
-        presets: [vercelPreset()],
+        // vercelPreset() switches to Vercel's serverless output; Docker needs the standard one.
+        presets: process.env.VERCEL ? [vercelPreset()] : [],
         future: {
           v3_lazyRouteDiscovery: false,
           v3_relativeSplatPath: false,
@@ -132,18 +133,26 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      // Service-to-service OAuth token call requires a specified host for the wstd.dev domain
-      host: "wstd.dev",
+      // Service-to-service OAuth token call requires a specified host for the
+      // wstd.dev domain; in Docker dev, bind on all interfaces instead.
+      host: process.env.DOCKER_DEV ? "0.0.0.0" : "wstd.dev",
       proxy: {
         "/collab-relay": {
           target: multiplayerRelayProxyTarget,
           ws: true,
         },
       },
-      https: {
-        key: readFileSync("../../https/privkey.pem"),
-        cert: readFileSync("../../https/fullchain.pem"),
-      },
+      https: (() => {
+        try {
+          return {
+            key: readFileSync("../../https/privkey.pem"),
+            cert: readFileSync("../../https/fullchain.pem"),
+          };
+        } catch {
+          // No SSL certs (Docker build, CI)
+          return undefined;
+        }
+      })(),
       cors: builderDevCors as never,
     },
     envPrefix: ["GITHUB_", "PUBLIC_"],
