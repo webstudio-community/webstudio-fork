@@ -1,4 +1,5 @@
 import type { PageContextServer } from "vike/types";
+import type { ResourceRequest, System } from "@webstudio-is/sdk";
 import { isLocalResource, loadResources, getSystemSearch } from "@webstudio-is/sdk/runtime";
 import { getPageMeta, getResources } from "__SERVER__";
 import { assets } from "__ASSETS__";
@@ -47,6 +48,31 @@ const customFetch: typeof fetch = async (input, init) => {
   return fetch(input, init);
 };
 
+// Webhook Form posts them from the browser.
+const loadActionResources = async (system: System, url: URL) => {
+  const { data, action } = getResources({ system });
+  const requests: Record<string, ResourceRequest> = {};
+  for (const [name, { id }] of action) {
+    const resource = data.resources.find((resource) => resource.id === id);
+    if (resource === undefined || resource.control === "email") {
+      continue;
+    }
+    const documents = await loadResources(
+      customFetch,
+      {
+        resources: data.resources.map((resource) => ({
+          ...resource,
+          outputName: resource.id,
+        })),
+        rootIds: resource.dependencies,
+      },
+      url
+    );
+    requests[name] = resource.createRequest(new Map(Object.entries(documents)));
+  }
+  return requests;
+};
+
 export const data = async (pageContext: PageContextServer) => {
   const url = new URL(pageContext.urlOriginal, "http://url");
   const headers = new Headers(pageContext.headers ?? {});
@@ -76,11 +102,13 @@ export const data = async (pageContext: PageContextServer) => {
     )
   );
   const pageMeta = getPageMeta({ system, resources });
+  const actionResources = await loadActionResources(system, url);
 
   return {
     url: url.href,
     system,
     resources,
+    actionResources,
     pageMeta,
   } satisfies PageContextServer["data"];
 };

@@ -243,6 +243,8 @@ export const PublishButton = ({ projectId }: PublishProps) => {
     coolifyWebhookToken,
     setCoolifyWebhookToken,
   } = usePublishTarget(projectId);
+  // Cloudflare serves the site with a worker, so its forms have a server.
+  const auditRenderMode = host === "cloudflare" ? undefined : renderMode;
 
   useEffect(() => {
     return () => {
@@ -1050,7 +1052,11 @@ export const PublishButton = ({ projectId }: PublishProps) => {
     }
 
     try {
-      const checks = await runPublishValidation(projectId, domains, renderMode);
+      const checks = await runPublishValidation(
+        projectId,
+        domains,
+        auditRenderMode
+      );
       if (isManualValidationCurrent(session) === false) {
         return;
       }
@@ -1097,7 +1103,7 @@ export const PublishButton = ({ projectId }: PublishProps) => {
             const checks = await runPublishDiagnostics(
               projectId,
               domains,
-              renderMode
+              auditRenderMode
             );
             diagnostics.setFindings(checks.findings);
           },
@@ -1216,7 +1222,7 @@ export const PublishButton = ({ projectId }: PublishProps) => {
             const checks = await runPublishDiagnostics(
               projectId,
               undefined,
-              renderMode
+              auditRenderMode
             );
             diagnostics.setFindings(checks.findings);
           },

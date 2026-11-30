@@ -13,6 +13,11 @@ import {
   type FrameworkOptions,
 } from "./framework";
 
+const browserForms = {
+  WebhookForm: "../webhook-form:WebhookForm",
+  ResourceForm: "../resource-form:ResourceForm",
+};
+
 const generateVikeRoute = (pagePath: string) => {
   if (pagePath === "/") {
     return "index";
@@ -97,6 +102,15 @@ export const createFramework = async (
   await cleanupFrameworkTemplates(options);
 
   const { components, metas, buildHooks } = createFrameworkComponentRegistry();
+
+  // The static output has no action handler: the generated site ships forms that
+  // send their requests from the browser.
+  for (const [name, descriptor] of Object.entries(browserForms)) {
+    if (components[name] === undefined) {
+      throw new Error(`Form component ${name} not found`);
+    }
+    components[name] = descriptor;
+  }
 
   return {
     metas,

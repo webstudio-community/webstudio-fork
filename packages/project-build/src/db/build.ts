@@ -405,6 +405,16 @@ export const unpublishBuild = async (
   }
 };
 
+const getAuditRenderMode = (deployment: Deployment) => {
+  if (deployment.destination === "static") {
+    return deployment.templates.some((template) => template.startsWith("ssg"))
+      ? "ssg"
+      : "ssr";
+  }
+  // Cloudflare hosts prerendered-mode sites with a worker that handles forms.
+  return deployment.host === "cloudflare" ? undefined : deployment.renderMode;
+};
+
 export const createProductionBuild = async (
   props: {
     projectId: Build["projectId"];
@@ -452,6 +462,7 @@ export const createProductionBuild = async (
       resources: new Map(devBuild.resources.map((item) => [item.id, item])),
       metas: componentMetas,
       assets: new Map(projectAssets.map((item) => [item.id, item])),
+      renderMode: getAuditRenderMode(props.deployment),
     });
     if (findings.some(({ severity }) => severity === "error")) {
       throw new PrePublishAuditError(findings);
