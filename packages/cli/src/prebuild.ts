@@ -150,6 +150,7 @@ import { formatZodIssues } from "./zod-utils";
 import { createFramework as createRemixFramework } from "./framework-remix";
 import { createFramework as createReactRouterFramework } from "./framework-react-router";
 import { createFramework as createVikeSsgFramework } from "./framework-vike-ssg";
+import { shipLottiePlayer } from "./community-lottie-player";
 import { routeTemplatesDirectory } from "./framework";
 import { readSsgAssetResourceFetchTemplate } from "./ssg-asset-resource-fetch-template";
 
@@ -908,7 +909,9 @@ const copyTemplates = async (template: string) => {
 };
 
 const importFrom = (importee: string, importer: string) => {
-  return relative(dirname(importer), importee).replaceAll("\\", "/");
+  const path = relative(dirname(importer), importee).replaceAll("\\", "/");
+  // Without a leading `./`, Node's ESM resolution reads a bare specifier.
+  return path.startsWith(".") ? path : `./${path}`;
 };
 
 const npmrc = `force=true
@@ -1222,6 +1225,12 @@ export const createManagedFormResourceFetch = ({ request, context, projectDomain
   } else {
     framework = await createRemixFramework(frameworkOptions);
   }
+  // LottiePlayer ships with the site until upstream publishes it.
+  await shipLottiePlayer({
+    root: buildRoot,
+    components: framework.components,
+    instances: migratedInstances.values(),
+  });
 
   const assetBaseUrl = await readAssetBaseUrl(join(cwd(), "app/constants.mjs"));
 
@@ -2193,6 +2202,7 @@ export const createManagedFormResourceFetch = ({ request, context, projectDomain
     })) {
       const content = template
         .replaceAll("__CONSTANTS__", importFrom("./app/constants.mjs", file))
+        .replaceAll("__WEBHOOK_FORM__", importFrom("./app/webhook-form", file))
         .replaceAll("__SITEMAP__", importFrom(sitemapModule, file))
         .replaceAll(
           "__ASSETS__",

@@ -26,6 +26,15 @@ const createContext = (overrides: Partial<AppContext> = {}): AppContext =>
     domain: {},
     deployment: {
       deploymentTrpc: {
+        capabilities: {
+          query: () =>
+            Promise.resolve({
+              cloudflare: false,
+              coolify: false,
+              ssh: false,
+              targets: [],
+            }),
+        },
         unpublish: {
           mutate: () => Promise.resolve({ success: true }),
         },
@@ -35,6 +44,7 @@ const createContext = (overrides: Partial<AppContext> = {}): AppContext =>
         GITHUB_REF_NAME: "main",
         GITHUB_SHA: undefined,
         PUBLISHER_HOST: "wstd.io",
+        TRPC_SERVER_URL: undefined,
       },
     },
     entri: {},
@@ -323,13 +333,10 @@ describe("updateStatus (msw)", () => {
       createContext({
         domain: {
           domainTrpc: {
-            getStatus: {
-              query: () => {
+            create: {
+              mutate: () => {
                 checked = true;
-                return Promise.resolve({
-                  success: true,
-                  data: { status: "active" },
-                });
+                return Promise.resolve({ success: true });
               },
             },
           },
@@ -392,13 +399,10 @@ describe("updateStatus (msw)", () => {
       createContext({
         domain: {
           domainTrpc: {
-            getStatus: {
-              query: () => {
+            create: {
+              mutate: () => {
                 checked = true;
-                return Promise.resolve({
-                  success: true,
-                  data: { status: "pending" },
-                });
+                return Promise.resolve({ success: true });
               },
             },
           },
@@ -417,7 +421,7 @@ describe("updateStatus (msw)", () => {
     expect(cutoffMs).toBeGreaterThanOrEqual(before - 15 * 60 * 1000);
     expect(cutoffMs).toBeLessThanOrEqual(after - 15 * 60 * 1000);
     expect(statePatch).toMatchObject({
-      status: "PENDING",
+      status: "ACTIVE",
       error: null,
     });
     expect(typeof statePatch?.updatedAt).toBe("string");
@@ -492,13 +496,10 @@ describe("updateStatus (msw)", () => {
         createContext({
           domain: {
             domainTrpc: {
-              getStatus: {
-                query: () => {
+              create: {
+                mutate: () => {
                   checked = true;
-                  return Promise.resolve({
-                    success: true,
-                    data: { status: "active" },
-                  });
+                  return Promise.resolve({ success: true });
                 },
               },
             },
@@ -546,13 +547,10 @@ describe("updateStatus (msw)", () => {
       createContext({
         domain: {
           domainTrpc: {
-            getStatus: {
-              query: () => {
+            create: {
+              mutate: () => {
                 checked = true;
-                return Promise.resolve({
-                  success: true,
-                  data: { status: "active" },
-                });
+                return Promise.resolve({ success: true });
               },
             },
           },
@@ -565,9 +563,9 @@ describe("updateStatus (msw)", () => {
     expect(patched).toBe(false);
   });
 
-  test("does not update Domain when provider status read fails", async () => {
+  test("writes an ERROR status when DNS re-verification fails", async () => {
     let attemptRecorded = false;
-    let stateChanged = false;
+    let statePatch: Record<string, unknown> | undefined;
     server.use(
       projectHandler,
       db.get("ProjectDomain", () => json([projectDomain()])),
@@ -576,7 +574,7 @@ describe("updateStatus (msw)", () => {
         if ("lastStatusCheckAttemptAt" in patch) {
           attemptRecorded = true;
         } else {
-          stateChanged = true;
+          statePatch = patch;
         }
         return json({ ...projectDomain().domain, ...patch });
       })
@@ -587,11 +585,11 @@ describe("updateStatus (msw)", () => {
       createContext({
         domain: {
           domainTrpc: {
-            getStatus: {
-              query: () =>
+            create: {
+              mutate: () =>
                 Promise.resolve({
                   success: false,
-                  error: "Provider unavailable",
+                  error: "TXT record mismatch",
                 }),
             },
           },
@@ -599,12 +597,12 @@ describe("updateStatus (msw)", () => {
       } as unknown as Partial<AppContext>)
     );
 
-    expect(result).toEqual({
-      success: false,
-      error: "Provider unavailable",
-    });
+    expect(result.success).toBe(true);
     expect(attemptRecorded).toBe(true);
-    expect(stateChanged).toBe(false);
+    expect(statePatch).toMatchObject({
+      status: "ERROR",
+      error: "TXT record mismatch",
+    });
   });
 });
 

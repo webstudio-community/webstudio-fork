@@ -489,8 +489,10 @@ export type Database = {
           createdAt: string;
           domain: string;
           domainsVirtualId: string;
+          host: string | null;
           projectId: string;
           publishStatus: Database["public"]["Enums"]["PublishStatus"];
+          renderMode: string | null;
           updatedAt: string;
         };
         Insert: {
@@ -498,8 +500,10 @@ export type Database = {
           createdAt: string;
           domain: string;
           domainsVirtualId: string;
+          host?: string | null;
           projectId: string;
           publishStatus: Database["public"]["Enums"]["PublishStatus"];
+          renderMode?: string | null;
           updatedAt?: string;
         };
         Update: {
@@ -507,8 +511,10 @@ export type Database = {
           createdAt?: string;
           domain?: string;
           domainsVirtualId?: string;
+          host?: string | null;
           projectId?: string;
           publishStatus?: Database["public"]["Enums"]["PublishStatus"];
+          renderMode?: string | null;
           updatedAt?: string;
         };
         Relationships: [
@@ -1109,6 +1115,10 @@ export type Database = {
       create_production_build: {
         Args: { deployment: string; project_id: string };
         Returns: string;
+      };
+      cleanup_project_backups: {
+        Args: { keep?: number; project_id: string };
+        Returns: number;
       };
       database_cleanup: {
         Args: { from_date?: string; to_date?: string };
