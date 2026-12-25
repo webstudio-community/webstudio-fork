@@ -10,10 +10,12 @@ import { logoutRouter } from "./logout-router.server";
 import { notificationRouter } from "./notification-router.server";
 import { workspaceRouter } from "./workspace-router.server";
 import { buildRouter } from "./build-router.server";
+import { assetTrashRouter } from "./asset-trash-router.server";
 import { apiRouter } from "./api-router.server";
 
 export const appRouter = router({
   api: apiRouter,
+  assetTrash: assetTrashRouter,
   build: buildRouter,
   user: userRouter,
   marketplace: marketplaceRouter,

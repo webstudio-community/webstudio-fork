@@ -5,6 +5,7 @@ export * from "./upload";
 export * from "./asset-repository";
 export * from "./asset-repository-errors";
 export * from "./delete";
+export * from "./trash";
 export * from "./patch";
 export * from "./asset-patch-core";
 export * from "./folder-persistence";
@@ -21,6 +22,7 @@ export { assetDataOverride } from "./utils/get-asset-data";
 export type {
   AssetInfoFallback,
   AssetObjectReader,
+  AssetObjectRemover,
   AssetObjectStore,
   AssetObjectWriter,
 } from "./client";

@@ -18,6 +18,7 @@ every sync:
 13. `fix: preview animations in the canvas without the private submodule` — canvas aliases the animation entry to the upstream npm build when the private submodule is absent
 14. `fix(project): close unterminated JSDoc comment in softDeleteProject` — unclosed JSDoc swallowed `softDeleteProject`
 15. `feat(self-host): accounts, invitations and plan management` — `ADMIN_EMAIL` / `ADMIN_PASSWORD`, `SIGNUP_MODE`, password accounts with SMTP invitations and resets, `/admin` for users and plans, revocable sessions; writes upstream `Product` / `TransactionLog`
+16. `feat(assets): trash for deleted assets` — trash in the Assets panel, the dashboard and `/admin`; restore with the original id, daily erasure from storage after 30 days (`ASSET_TRASH_CLEANUP=on|dry-run|off`)
 
 > **Maintainers**: new PRs are squash-merged on `develop`, then folded into the
 > relevant patch (or added as a new one, updating this list) at the next
