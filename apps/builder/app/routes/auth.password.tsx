@@ -3,7 +3,11 @@ import { authenticator } from "~/services/auth.server";
 import { isAccountsEnabled } from "~/services/accounts-config.server";
 import { clearReturnToCookie, returnToPath } from "~/services/cookie.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
-import { redirect, setNoStoreToRedirect } from "~/services/no-store-redirect";
+import {
+  redirect,
+  setNoStoreToRedirect,
+  setReloadToRedirect,
+} from "~/services/no-store-redirect";
 import { dashboardPath, isDashboard, loginPath } from "~/shared/router-utils";
 import { AUTH_PROVIDERS } from "~/shared/session";
 
@@ -29,7 +33,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   } catch (error) {
     if (error instanceof Response) {
-      return setNoStoreToRedirect(await clearReturnToCookie(request, error));
+      return setReloadToRedirect(
+        setNoStoreToRedirect(await clearReturnToCookie(request, error))
+      );
     }
     return redirect(
       loginPath({

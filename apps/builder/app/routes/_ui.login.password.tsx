@@ -16,7 +16,7 @@ import { authenticator } from "~/services/auth.server";
 import { createPrivateNoStoreHeaders } from "~/services/cache-control.server";
 import { allowedDestinations } from "~/services/destinations.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
-import { redirect } from "~/services/no-store-redirect";
+import { redirect, setReloadToRedirect } from "~/services/no-store-redirect";
 import {
   maxPasswordLength,
   minPasswordLength,
@@ -90,9 +90,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       userId: user.id,
       createdAt: Date.now(),
     });
-    return redirect(dashboardPath(), {
-      headers: { "Set-Cookie": await sessionStorage.commitSession(session) },
-    });
+    return setReloadToRedirect(
+      redirect(dashboardPath(), {
+        headers: { "Set-Cookie": await sessionStorage.commitSession(session) },
+      })
+    );
   } catch (error) {
     console.error(error);
     return json({
