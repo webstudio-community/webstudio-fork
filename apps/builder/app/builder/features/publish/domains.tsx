@@ -47,6 +47,7 @@ import { getPublishUrl } from "./publish-url";
 import type { SessionPublish } from "./session-publishes";
 import { DomainStatusButton } from "./domain-status-button";
 import type { PublishHost } from "./publish-target";
+import { getSiteDnsRecord } from "./site-dns-record";
 
 export type Domain = Project["domainsVirtual"][number];
 
@@ -91,14 +92,6 @@ const shouldRefreshStatusOnOpen = ({
 
   return true;
 };
-
-// Mirrors toCfProjectName in apps/publisher/server.mjs.
-const toCfProjectName = (domain: string) =>
-  domain
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 58);
 
 // DNS still points at the previous host; publishing does not change it.
 // renderMode never affects DNS.
@@ -166,8 +159,7 @@ const getStatusText = (props: {
         <br />
         <br />
         The publishing destination has changed: the DNS record for this domain
-        may still point to its previous host. Please remember to update the
-        CNAME.
+        may still point to its previous host. Please remember to update it.
       </>
     );
   }
@@ -373,55 +365,37 @@ const DomainItem = ({
     pathname: currentSystem.pathname,
   });
   const cname = extractCname(projectDomain.domain);
-  const isApexDomain = cname === "@";
+  const siteRecord = getSiteDnsRecord({
+    isApex: cname === "@",
+    host,
+    projectDomain: project.domain,
+    instanceCname: `${projectDomain.cname}.customers.${publisherHost}`,
+  });
+  const txtRecord = {
+    type: "TXT" as const,
+    host: cname === "@" ? "_webstudio_is" : `_webstudio_is.${cname}`,
+    value: projectDomain.expectedTxtRecord,
+    ttl: 300,
+  };
 
-  // The CNAME targets the Pages project, not this instance.
-  const cnameTarget =
-    host === "cloudflare"
-      ? `${toCfProjectName(project.domain)}.pages.dev`
-      : `${projectDomain.cname}.customers.${publisherHost}`;
+  // Entri supports CNAME, ALIAS and TXT only, and no CNAME on a root domain.
+  const entriRecords =
+    siteRecord.type === "CNAME" && cname !== "@"
+      ? [
+          {
+            type: siteRecord.type,
+            host: cname,
+            value: siteRecord.value,
+            ttl: 300,
+          },
+          txtRecord,
+        ]
+      : [txtRecord];
 
-  // Entri supports CNAME, ALIAS and TXT only.
-  const entriRecords = isApexDomain
-    ? [
-        {
-          type: "TXT" as const,
-          host: "_webstudio_is",
-          value: projectDomain.expectedTxtRecord,
-          ttl: 300,
-        },
-      ]
-    : [
-        {
-          type: "CNAME" as const,
-          host: cname,
-          value: cnameTarget,
-          ttl: 300,
-        },
-        {
-          type: "TXT" as const,
-          host: `_webstudio_is.${cname}`,
-          value: projectDomain.expectedTxtRecord,
-          ttl: 300,
-        },
-      ];
-
-  const displayRecords: Array<{
-    type: string;
-    host: string;
-    value: string;
-    copyable: boolean;
-  }> = isApexDomain
-    ? [
-        { type: "A", host: "@", value: "your server IP", copyable: false },
-        {
-          type: "TXT",
-          host: "_webstudio_is",
-          value: projectDomain.expectedTxtRecord,
-          copyable: true,
-        },
-      ]
-    : entriRecords.map((r) => ({ ...r, copyable: true }));
+  const displayRecords = [
+    { ...siteRecord, host: cname, copyable: siteRecord.type === "CNAME" },
+    { ...txtRecord, copyable: true },
+  ];
 
   return (
     <CollapsibleDomainSection
@@ -557,9 +531,8 @@ const DomainItem = ({
             content={
               <Text>
                 Visit the admin console of your domain registrar (the website
-                you purchased your domain from) and create one{" "}
-                {isApexDomain ? "A" : "CNAME"} record and one TXT record with
-                the values shown below.{" "}
+                you purchased your domain from) and create one {siteRecord.type}{" "}
+                record and one TXT record with the values shown below.{" "}
                 <Link
                   color="inherit"
                   href="https://docs.webstudio.is/university/foundations/publishing-and-custom-domains"
