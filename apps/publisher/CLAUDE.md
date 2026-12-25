@@ -23,9 +23,10 @@ Node.js service (ESM, no build step, no npm dependencies): the whole service is
 
 - Request → pipeline mapping: `RENDER_HOSTS`, `normalizeTarget`, `availableTargets`.
 - `/var/work/<domain>/state.json` stores the previous mode (`ssg`, `docker`,
-  `cloudflare`, `ssh`, `coolify`) so the next publish can tear it down, and
+  `cloudflare`, `ssh`, `coolify`) so the next publish can tear it down once the new
+  version is live, and
   `restoreTargets()` restarts containers and Cloudflare staging routes on boot.
-- Jobs run one at a time per domain (`projectQueues`), capped globally by
+- Jobs run one at a time per domain (`domainQueues`), capped globally by
   `MAX_CONCURRENT_PUBLISHES`.
 - The proxy (`PROXY_PORT`) serves every site: SSR → `<container>:3000`,
   Cloudflare staging → `<project>.pages.dev`, SSG → `/var/publish/<host>/`.
@@ -38,7 +39,7 @@ Node.js service (ESM, no build step, no npm dependencies): the whole service is
 - **Generated sites install `@webstudio-is/*` from npm upstream**: a fork fix on
   those packages never reaches them. Patch inside the build (`patch-navlink.cjs`)
   or through the CLI template.
-- `TARGET_VIKE` pins vike; don't change without testing a publish.
+- The SSG template pins vike: never override it here, text pages need that version.
 - `PINNED_ROLLUP` works around rollup 4.68.6 on musl; drop once fixed.
 - `patchDataFilesForPrerender`: `pageContext.headers` is empty at prerender.
 - Cloudflare: wrangler comes from the template's `node_modules`, the project is
@@ -48,6 +49,7 @@ Node.js service (ESM, no build step, no npm dependencies): the whole service is
 
 ## CI
 
-`publisher.yml`: `node --check`, a real start + `GET /health`, hadolint.
+`publisher.yml`: `node --check`, `node --test` (`server.test.mjs`, with stub
+`docker`, `npx` and `npm`), a real start + `GET /health`, hadolint.
 `docker-publish.yml` also starts it from the builder image. A new required
 environment variable needs a value in both health checks.

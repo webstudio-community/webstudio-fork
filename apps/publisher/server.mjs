@@ -19,6 +19,7 @@ import {
   chmod,
 } from "node:fs/promises";
 import { join, extname, dirname, basename } from "node:path";
+import { pipeline } from "node:stream";
 import { promisify } from "node:util";
 import { networkInterfaces } from "node:os";
 import { createHash } from "node:crypto";
@@ -45,8 +46,8 @@ const REGISTRY_USER = process.env.REGISTRY_USER ?? "";
 const REGISTRY_TOKEN = process.env.REGISTRY_TOKEN ?? "";
 const BUILDER_INTERNAL_URL =
   process.env.BUILDER_INTERNAL_URL ?? "http://app:3000";
-const PUBLISH_DIR = "/var/publish";
-const WORK_DIR = "/var/work";
+const PUBLISH_DIR = process.env.PUBLISH_DIR ?? "/var/publish";
+const WORK_DIR = process.env.WORK_DIR ?? "/var/work";
 // The CLI comes from the builder's /npm/ registry, so it always matches the
 // builder. npx checks dist-tags.latest on every run.
 process.env.NPM_CONFIG_CACHE ??= join(WORK_DIR, ".npm-cache");
@@ -73,35 +74,6 @@ const redactSecrets = (text) =>
     (acc, [secret, mask]) => acc.replaceAll(secret, mask),
     String(text)
   );
-
-// Detects when the CLI's pinSiteDependencies changed the deps, to force npm install.
-const computeDepsHash = (pkg) => {
-  const deps = {
-    dependencies: pkg.dependencies || {},
-    devDependencies: pkg.devDependencies || {},
-    overrides: pkg.overrides || {},
-  };
-  const hash = createHash("sha256");
-  hash.update(JSON.stringify(deps, Object.keys(deps).sort()));
-  return hash.digest("hex");
-};
-
-const shouldReinstallDeps = async (nodeModulesPath, pkg) => {
-  const hashFile = join(nodeModulesPath, ".ws-deps-hash");
-  const currentHash = computeDepsHash(pkg);
-  try {
-    const storedHash = await readFile(hashFile, "utf8");
-    return storedHash.trim() !== currentHash;
-  } catch {
-    return true;
-  }
-};
-
-const updateDepsHash = async (nodeModulesPath, pkg) => {
-  const hashFile = join(nodeModulesPath, ".ws-deps-hash");
-  const hash = computeDepsHash(pkg);
-  await writeFile(hashFile, hash + "\n", "utf8");
-};
 
 const PUBLISH_LOG_RETENTION = Math.max(
   1,
@@ -285,6 +257,10 @@ const stopDockerForDomain = async (
   publishDomain,
   customDomains
 ) => {
+  dockerHostContainer.delete(publishDomain);
+  for (const cd of customDomains) {
+    dockerHostContainer.delete(cd);
+  }
   log(`Stopping Docker container ${containerName} for ${domain}`);
   try {
     await execAsync(`docker stop ${containerName}`);
@@ -292,10 +268,6 @@ const stopDockerForDomain = async (
   try {
     await execAsync(`docker rm ${containerName}`);
   } catch {}
-  dockerHostContainer.delete(publishDomain);
-  for (const cd of customDomains) {
-    dockerHostContainer.delete(cd);
-  }
 };
 
 // Restores published sites on boot: restarts Docker containers and re-registers
@@ -391,7 +363,11 @@ const getMimeType = (filePath) =>
 
 // Tries <path>, <path>.html, then <path>/index.html. Returns false on no match.
 const tryServeStaticFile = async (req, res, host) => {
-  const urlPath = req.url.split("?")[0];
+  if (HOSTNAME_RE.test(host) === false) {
+    return false;
+  }
+  // Joining to "/" drops the leading "..": the path stays in baseDir.
+  const urlPath = join("/", req.url.split("?")[0]);
   const baseDir = join(PUBLISH_DIR, host);
   const candidates = [
     join(baseDir, urlPath),
@@ -415,7 +391,8 @@ const tryServeStaticFile = async (req, res, host) => {
           ? "public, max-age=31536000, immutable"
           : "no-cache",
       });
-      createReadStream(filePath).pipe(res);
+      // A file deleted since stat() must not crash the process.
+      pipeline(createReadStream(filePath), res, () => {});
       return true;
     } catch {}
   }
@@ -423,7 +400,7 @@ const tryServeStaticFile = async (req, res, host) => {
 };
 
 // One publish at a time per domain.
-const projectQueues = new Map();
+const domainQueues = new Map();
 
 // Excess jobs wait in FIFO order.
 let activePublishes = 0;
@@ -453,14 +430,17 @@ const releasePublishSlot = () => {
   }
 };
 
-const getProjectQueue = (domain) => {
-  const existing = projectQueues.get(domain);
-  if (existing) {
-    return existing;
+const runInDomainQueue = async (domain, job) => {
+  const previous = domainQueues.get(domain) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(job);
+  domainQueues.set(domain, current);
+  try {
+    await current;
+  } finally {
+    if (domainQueues.get(domain) === current) {
+      domainQueues.delete(domain);
+    }
   }
-  const q = { current: Promise.resolve() };
-  projectQueues.set(domain, q);
-  return q;
 };
 
 const getProjectBuildInfo = async (buildId) => {
@@ -665,13 +645,28 @@ const PINNED_ROLLUP = "4.68.5";
 const pinSiteDependencies = async (workDir) => {
   const packageJsonPath = join(workDir, "package.json");
   const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-  if (pkg.overrides?.rollup === PINNED_ROLLUP) {
-    return false;
-  }
   pkg.overrides = { ...pkg.overrides, rollup: PINNED_ROLLUP };
   await writeFile(packageJsonPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
-  log(`  Pinned rollup to ${PINNED_ROLLUP} (overrides) in package.json`);
-  return true;
+  return pkg;
+};
+
+// The hash is written last, so an interrupted install is redone.
+const installSiteDependencies = async (workDir, run) => {
+  const { dependencies, devDependencies, overrides } =
+    await pinSiteDependencies(workDir);
+  const hash = createHash("sha256")
+    .update(JSON.stringify({ dependencies, devDependencies, overrides }))
+    .digest("hex");
+  const nodeModulesPath = join(workDir, "node_modules");
+  const hashFile = join(nodeModulesPath, ".ws-deps-hash");
+  const installedHash = await readFile(hashFile, "utf8").catch(() => "");
+  if (installedHash.trim() === hash) {
+    return;
+  }
+  log(`Installing dependencies in ${workDir}...`);
+  await rm(nodeModulesPath, { recursive: true, force: true });
+  await run(`npm install`);
+  await writeFile(hashFile, hash + "\n", "utf8");
 };
 
 // Based on @m8jj's react-router-docker template (BuildKit npm cache, prod-only deps).
@@ -784,65 +779,10 @@ const publishBuildCloudflare = async ({ buildId }) => {
   const workDir = join(WORK_DIR, domain);
   await mkdir(workDir, { recursive: true });
 
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
-  // Otherwise a previously local site keeps being served here in parallel.
   const stateFile = join(workDir, "state.json");
-  try {
-    const prevState = JSON.parse(await readFile(stateFile, "utf8"));
-    if (prevState.mode === "docker") {
-      await stopDockerForDomain(
-        domain,
-        prevState.containerName,
-        prevState.publishDomain,
-        prevState.customDomains ?? []
-      );
-      log(`Stopped Docker container for ${domain} (switching to Cloudflare)`);
-    }
-  } catch {
-    /* no state.json — brand-new domain */
-  }
-
-  // A stale /var/publish copy would otherwise be served in parallel.
-  for (const hostname of [publishDomain, ...customDomains]) {
-    await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
-  }
+  const prevState = await readSiteState(domain);
 
   log(`Syncing build data for ${domain}...`);
   await run(
@@ -853,43 +793,7 @@ const publishBuildCloudflare = async ({ buildId }) => {
   log(`Generating Cloudflare code for ${domain}...`);
   await run(`${WEBSTUDIO_CLI} build --template cloudflare`);
 
-  // node_modules alone isn't enough: another template may have left it.
-  // @remix-run/cloudflare-pages is unique to this template.
-  const nodeModulesPath = join(workDir, "node_modules");
-  let needsInstall = !(await pathExists(nodeModulesPath));
-  if (!needsInstall) {
-    try {
-      await readFile(
-        join(nodeModulesPath, "@remix-run/cloudflare-pages", "package.json"),
-        "utf8"
-      );
-    } catch {
-      log(`  node_modules belongs to another template — reinstalling`);
-      await rm(nodeModulesPath, { recursive: true, force: true });
-      needsInstall = true;
-    }
-  }
-  if (needsInstall) {
-    await pinSiteDependencies(workDir);
-    log(`Installing dependencies for ${domain}...`);
-    await run(`npm install`);
-    const packageJsonPath = join(workDir, "package.json");
-    const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-    await updateDepsHash(nodeModulesPath, pkg);
-  } else {
-    try {
-      const packageJsonPath = join(workDir, "package.json");
-      const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-      if (await shouldReinstallDeps(nodeModulesPath, pkg)) {
-        log(`  Dependencies changed — reinstalling`);
-        await rm(nodeModulesPath, { recursive: true, force: true });
-        await run(`npm install`);
-        await updateDepsHash(nodeModulesPath, pkg);
-      }
-    } catch (err) {
-      logErr(`Error checking dependencies for ${domain}: ${err.message}`);
-    }
-  }
+  await installSiteDependencies(workDir, run);
 
   log(`Building Cloudflare bundle for ${domain}...`);
   await run(`npm run build`);
@@ -913,6 +817,17 @@ const publishBuildCloudflare = async ({ buildId }) => {
   // Pages needs no local process, but the proxy, unpublish and delete look the
   // site up here, and the staging domain is proxied to <project>.pages.dev.
   cfProjectHost.set(publishDomain, cfProjectName);
+  if (prevState.mode === "docker") {
+    await stopDockerForDomain(
+      domain,
+      prevState.containerName,
+      prevState.publishDomain,
+      prevState.customDomains ?? []
+    );
+  }
+  for (const hostname of [publishDomain, ...customDomains]) {
+    await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
+  }
   await writeFile(
     stateFile,
     JSON.stringify(
@@ -929,43 +844,7 @@ const publishBuildCloudflare = async ({ buildId }) => {
 // Shared by every SSG pipeline. Rewrites the internal origin in og:url and
 // sitemaps to publicOrigin and makes og:image absolute. Returns the dist dir.
 const buildSsgOutput = async ({ buildId, domain, workDir, publicOrigin }) => {
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   log(`Syncing build data for ${domain}...`);
   await run(
@@ -979,96 +858,13 @@ const buildSsgOutput = async ({ buildId, domain, workDir, publicOrigin }) => {
   await rm(join(workDir, "app"), { recursive: true, force: true });
   await run(`${WEBSTUDIO_CLI} build --template ssg`);
 
-  // Pin vike to the version the SSG template targets.
-  const TARGET_VIKE = "0.4.229";
-  const packageJsonPath = join(workDir, "package.json");
-  const nodeModulesPath = join(workDir, "node_modules");
-
-  let needsInstall = !(await pathExists(nodeModulesPath));
-  if (!needsInstall) {
-    try {
-      const vikePkg = JSON.parse(
-        await readFile(join(nodeModulesPath, "vike", "package.json"), "utf8")
-      );
-      if (vikePkg.version !== TARGET_VIKE) {
-        log(
-          `  vike ${vikePkg.version} installed but need ${TARGET_VIKE} — reinstalling`
-        );
-        await rm(nodeModulesPath, { recursive: true, force: true });
-        needsInstall = true;
-      }
-    } catch {
-      needsInstall = true;
-    }
-  }
-  // sdk-components-react's exports map changes between CLI versions: a stale
-  // node_modules causes "Missing specifier" errors.
-  if (!needsInstall) {
-    try {
-      const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-      const declaredVersion =
-        pkg.dependencies?.["@webstudio-is/sdk-components-react"];
-      const installedPkg = JSON.parse(
-        await readFile(
-          join(
-            nodeModulesPath,
-            "@webstudio-is/sdk-components-react",
-            "package.json"
-          ),
-          "utf8"
-        )
-      );
-      if (declaredVersion && installedPkg.version !== declaredVersion) {
-        log(
-          `  @webstudio-is/sdk-components-react ${installedPkg.version} installed but need ${declaredVersion} — reinstalling`
-        );
-        await rm(nodeModulesPath, { recursive: true, force: true });
-        needsInstall = true;
-      }
-    } catch {
-      needsInstall = true;
-    }
-  }
-
-  if (needsInstall) {
-    const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-    if (pkg.dependencies?.vike) {
-      pkg.dependencies.vike = TARGET_VIKE;
-      await writeFile(
-        packageJsonPath,
-        JSON.stringify(pkg, null, 2) + "\n",
-        "utf8"
-      );
-      log(`  Pinned vike to ${TARGET_VIKE} in package.json`);
-    }
-  }
-
   log(`Patching generated data files for prerender...`);
   const pagesDir = join(workDir, "pages");
   if (await pathExists(pagesDir)) {
     await patchDataFilesForPrerender(pagesDir);
   }
 
-  if (needsInstall) {
-    await pinSiteDependencies(workDir);
-    log(`Installing dependencies for ${domain}...`);
-    await run(`npm install`);
-    const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-    await updateDepsHash(nodeModulesPath, pkg);
-  } else {
-    try {
-      const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
-      if (await shouldReinstallDeps(nodeModulesPath, pkg)) {
-        log(`  Dependencies changed — reinstalling`);
-        await rm(nodeModulesPath, { recursive: true, force: true });
-        await pinSiteDependencies(workDir);
-        await run(`npm install`);
-        await updateDepsHash(nodeModulesPath, pkg);
-      }
-    } catch (err) {
-      logErr(`Error checking dependencies for ${domain}: ${err.message}`);
-    }
-  }
+  await installSiteDependencies(workDir, run);
 
   log(`Building static site for ${domain}...`);
   // The internal origin is rewritten to each public origin below.
@@ -1160,26 +956,7 @@ const publishBuild = async ({ buildId }) => {
   await mkdir(workDir, { recursive: true });
 
   const stateFile = join(workDir, "state.json");
-  try {
-    const prevState = JSON.parse(await readFile(stateFile, "utf8"));
-    if (prevState.mode === "docker") {
-      await stopDockerForDomain(
-        domain,
-        prevState.containerName,
-        prevState.publishDomain,
-        prevState.customDomains ?? []
-      );
-      await rm(stateFile, { force: true });
-    } else if (prevState.mode === "cloudflare") {
-      // The Pages project is left alone (destructive call into the user's account)
-      // and stays reachable at <project>.pages.dev.
-      cfProjectHost.delete(prevState.publishDomain);
-      log(
-        `${domain} was on Cloudflare Pages — project "${prevState.cfProjectName}" left in place and still live`
-      );
-      await rm(stateFile, { force: true });
-    }
-  } catch {}
+  const prevState = await readSiteState(domain);
 
   const publicOrigin = `https://${publishDomain}`;
   const distDir = await buildSsgOutput({
@@ -1204,6 +981,8 @@ const publishBuild = async ({ buildId }) => {
     });
     await writeTraefikRouteForDomain(customDomain);
   }
+
+  await stopPreviousServing(domain, prevState);
 
   // Lets a later Docker or SSH publish know these static files exist.
   await writeFile(
@@ -1244,37 +1023,13 @@ const publishBuildSsh = async ({ buildId }) => {
   if (target === undefined) {
     throw new Error(
       `No SSH target configured for "${domain}". Configure one first:\n` +
-        `  curl -X POST <publisher>/targets/ssh-setup -H 'content-type: application/json' \\\n` +
+        `  curl -X POST <publisher>/targets/ssh-setup -H "authorization: Bearer $TRPC_SERVER_API_TOKEN" -H 'content-type: application/json' \\\n` +
         `    -d '{"domain":"${domain}","sshHost":"…","sshUser":"…","sshPath":"…","sshPrivateKey":"…"}'`
     );
   }
   const { sshHost, sshUser, sshPath, sshPort = 22, publicUrl } = target;
 
-  // The site moves away: stop serving it here.
   const stateFile = join(workDir, "state.json");
-  let prevState;
-  try {
-    prevState = JSON.parse(await readFile(stateFile, "utf8"));
-  } catch {
-    /* no state.json — new domain, or previously SSG */
-  }
-  if (prevState?.mode === "docker") {
-    await stopDockerForDomain(
-      domain,
-      prevState.containerName,
-      prevState.publishDomain,
-      prevState.customDomains ?? []
-    );
-  } else if (prevState?.mode === "cloudflare") {
-    cfProjectHost.delete(prevState.publishDomain);
-    log(
-      `${domain} was on Cloudflare Pages — project "${prevState.cfProjectName}" left in place and still live`
-    );
-  }
-  for (const hostname of [publishDomain, ...customDomains]) {
-    await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
-    await removeTraefikRouteForDomain(hostname);
-  }
 
   // publicUrl, else the first custom domain, else the wstd hostname.
   const publicOrigin =
@@ -1308,6 +1063,8 @@ const publishBuildSsh = async ({ buildId }) => {
     log(`  stderr: ${stderr.trim()}`);
   }
 
+  await stopLocalServing({ domain, publishDomain, customDomains });
+
   await writeFile(
     stateFile,
     JSON.stringify(
@@ -1339,7 +1096,7 @@ const toDockerName = (domain) =>
 // React Router rejects actions whose Origin differs from request.url. Behind the
 // TLS proxy the container only sees http, so every https form submit is refused.
 // Only the site's own hostnames are allowed, keeping the CSRF check on.
-const HOSTNAME_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
+const HOSTNAME_RE = /^[a-z0-9_]([a-z0-9._-]*[a-z0-9])?$/;
 
 const buildReactRouterConfig = (hostnames) => {
   const allowed = [];
@@ -1364,43 +1121,7 @@ const buildDockerImage = async ({
   imageTag,
   hostnames = [],
 }) => {
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   // A previous ssg:coolify .dockerignore would exclude files COPY needs.
   await rm(join(workDir, ".dockerignore"), { force: true });
@@ -1519,71 +1240,11 @@ const publishBuildSsr = async ({ buildId, formEmail }) => {
   const workDir = join(WORK_DIR, domain);
   await mkdir(workDir, { recursive: true });
 
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
-  const stateFile = join(workDir, "state.json");
-  // Keeps serving until the new container answers.
-  let previousContainer;
-  try {
-    const prevState = JSON.parse(await readFile(stateFile, "utf8"));
-    if (prevState.mode === "docker") {
-      previousContainer = prevState.containerName;
-    }
-    if (prevState.mode === "ssg") {
-      for (const h of [
-        prevState.publishDomain ?? publishDomain,
-        ...(prevState.customDomains ?? []),
-      ]) {
-        await rm(join(PUBLISH_DIR, h), { recursive: true, force: true });
-      }
-      log(`Removed stale SSG output for ${domain}`);
-    } else if (prevState.mode === "cloudflare") {
-      // The Pages project is the user's to delete; drop the staging route to Cloudflare.
-      cfProjectHost.delete(prevState.publishDomain);
-      log(
-        `${domain} was on Cloudflare Pages — project "${prevState.cfProjectName}" left in place and still live`
-      );
-    }
-    // The old container is stopped below, once the new one is up.
-  } catch {
-    /* no state.json — new domain */
-  }
+  const prevState = await readSiteState(domain);
+  const previousContainer =
+    prevState.mode === "docker" ? prevState.containerName : undefined;
 
   const imageName = toDockerName(domain);
   await buildDockerImage({
@@ -1649,6 +1310,18 @@ const publishBuildSsr = async ({ buildId, formEmail }) => {
   }
   for (const hostname of allHostnames) {
     await writeTraefikRouteForDomain(hostname);
+  }
+
+  // The proxy already prefers the container over these.
+  if (prevState.mode === "ssg") {
+    for (const hostname of [
+      prevState.publishDomain ?? publishDomain,
+      ...(prevState.customDomains ?? []),
+    ]) {
+      await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
+    }
+  } else if (prevState.mode === "cloudflare") {
+    await stopPreviousServing(domain, prevState);
   }
 
   // Let in-flight requests drain.
@@ -1737,7 +1410,8 @@ const isSafeWebhookUrl = (value) => {
     /^192\.168\./.test(host) === false &&
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) === false &&
     host !== "0.0.0.0" &&
-    host !== "::1"
+    // Docker service names have no dot; IPv6 literals keep their brackets.
+    /\.[a-z0-9-]+$/.test(host)
   );
 };
 
@@ -1765,37 +1439,30 @@ const assertCoolifyPublishConfig = (coolifyWebhookUrl) => {
   }
 };
 
-// Returns the previous state, if any.
-const stopLocalServing = async ({
-  domain,
-  stateFile,
-  publishDomain,
-  customDomains,
-}) => {
-  let prevState;
-  try {
-    prevState = JSON.parse(await readFile(stateFile, "utf8"));
-  } catch {
-    /* no state.json — new domain */
-  }
-  if (prevState?.mode === "docker") {
+// Call once the new version is live: a failed publish must keep the site online.
+const stopPreviousServing = async (domain, prevState) => {
+  if (prevState.mode === "docker") {
     await stopDockerForDomain(
       domain,
       prevState.containerName,
       prevState.publishDomain,
       prevState.customDomains ?? []
     );
-  } else if (prevState?.mode === "cloudflare") {
+  } else if (prevState.mode === "cloudflare") {
+    // The Pages project is the user's to delete.
     cfProjectHost.delete(prevState.publishDomain);
     log(
       `${domain} was on Cloudflare Pages — project "${prevState.cfProjectName}" left in place and still live`
     );
   }
+};
+
+const stopLocalServing = async ({ domain, publishDomain, customDomains }) => {
+  await stopPreviousServing(domain, await readSiteState(domain));
   for (const hostname of [publishDomain, ...customDomains]) {
     await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
     await removeTraefikRouteForDomain(hostname);
   }
-  return prevState;
 };
 
 // Pushes :latest and an immutable :<buildId> tag, then calls the deploy webhook.
@@ -1825,6 +1492,8 @@ const deployImageToCoolify = async ({
   log(`Triggering Coolify deploy webhook...`);
   const response = await fetch(coolifyWebhookUrl, {
     method: "POST",
+    // A redirect could lead to an internal host.
+    redirect: "error",
     headers: coolifyWebhookToken
       ? { Authorization: `Bearer ${coolifyWebhookToken}` }
       : {},
@@ -1889,8 +1558,6 @@ const publishBuildCoolifySsr = async ({
   const run = runInWorkDir(workDir, buildId);
   const stateFile = join(workDir, "state.json");
 
-  await stopLocalServing({ domain, stateFile, publishDomain, customDomains });
-
   const imageRepo = `${REGISTRY_URL}/${toDockerName(domain)}`;
   await buildDockerImage({
     buildId,
@@ -1906,6 +1573,8 @@ const publishBuildCoolifySsr = async ({
     coolifyWebhookUrl,
     coolifyWebhookToken,
   });
+
+  await stopLocalServing({ domain, publishDomain, customDomains });
 
   await writeFile(
     stateFile,
@@ -1972,8 +1641,6 @@ const publishBuildCoolifySsg = async ({
   const run = runInWorkDir(workDir, buildId);
   const stateFile = join(workDir, "state.json");
 
-  await stopLocalServing({ domain, stateFile, publishDomain, customDomains });
-
   // The first custom domain, else the wstd hostname.
   const publicOrigin =
     customDomains.length > 0
@@ -2000,6 +1667,8 @@ const publishBuildCoolifySsg = async ({
     coolifyWebhookUrl,
     coolifyWebhookToken,
   });
+
+  await stopLocalServing({ domain, publishDomain, customDomains });
 
   await writeFile(
     stateFile,
@@ -2100,6 +1769,7 @@ const proxyServer = createServer(async (req, res) => {
 const removeHostname = async (stateFile, state, hostname, remaining) => {
   log(`Removing hostname ${hostname} (site keeps ${remaining.join(", ")})`);
   dockerHostContainer.delete(hostname);
+  cfProjectHost.delete(hostname);
   await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
   await removeTraefikRouteForDomain(hostname);
   const [publishDomain, ...customDomains] = remaining;
@@ -2156,6 +1826,7 @@ const teardownSite = async (domain, state) => {
 
   for (const hostname of hostnames) {
     dockerHostContainer.delete(hostname);
+    cfProjectHost.delete(hostname);
     await rm(join(PUBLISH_DIR, hostname), { recursive: true, force: true });
     await removeTraefikRouteForDomain(hostname);
   }
@@ -2309,7 +1980,44 @@ const availableTargets = () => {
     .map(([key]) => key);
 };
 
+const publish = async (runner, input) => {
+  const { buildId } = input;
+  try {
+    const { projectDomain: domain } = await getProjectBuildInfo(buildId);
+    startLogCapture(buildId, domain);
+    await runInDomainQueue(domain, async () => {
+      await acquirePublishSlot();
+      try {
+        await runner(input);
+        await finishLogCapture(buildId, "succeeded", null);
+      } catch (err) {
+        await finishLogCapture(
+          buildId,
+          "failed",
+          activeLogs.get(buildId)?.currentStage
+        );
+        throw err;
+      } finally {
+        releasePublishSlot();
+      }
+    });
+  } catch (err) {
+    logErr(
+      `Publish failed for build ${buildId}: ${redactSecrets(err.message)}`
+    );
+    await notifyBuildStatus(buildId, "FAILED");
+    return;
+  }
+  await notifyBuildStatus(buildId, "PUBLISHED");
+};
+
 const server = createServer(async (req, res) => {
+  if (req.method === "POST" && isAuthorized(req) === false) {
+    res.writeHead(401);
+    res.end("Unauthorized: check TRPC_SERVER_API_TOKEN");
+    return;
+  }
+
   if (req.method === "POST" && req.url === "/publish") {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
@@ -2372,46 +2080,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ success: true, logHandle: buildId }));
 
-      const tempDomainKey = `${builderOrigin}:${buildId}`;
-      const q = getProjectQueue(tempDomainKey);
-
-      q.current = q.current
-        .then(async () => {
-          const { projectDomain: domain } = await getProjectBuildInfo(buildId);
-          startLogCapture(buildId, domain);
-
-          await acquirePublishSlot();
-          try {
-            await runner({
-              buildId,
-              builderOrigin,
-              coolifyWebhookUrl: input.coolifyWebhookUrl,
-              coolifyWebhookToken: input.coolifyWebhookToken,
-              formEmail: input.formEmail,
-            });
-            await finishLogCapture(buildId, "succeeded", null);
-          } catch (err) {
-            await finishLogCapture(
-              buildId,
-              "failed",
-              activeLogs.get(buildId)?.currentStage
-            );
-            throw err;
-          } finally {
-            releasePublishSlot();
-          }
-        })
-        .then(() => notifyBuildStatus(buildId, "PUBLISHED"))
-        .catch((err) => {
-          logErr(
-            `Publish failed for build ${buildId}: ${redactSecrets(err.message)}`
-          );
-          notifyBuildStatus(buildId, "FAILED").catch((notifyErr) =>
-            logErr(
-              `Failed to notify FAILED status for ${buildId}: ${redactSecrets(notifyErr.message)}`
-            )
-          );
-        });
+      void publish(runner, input);
     });
     return;
   }
@@ -2453,17 +2122,19 @@ const server = createServer(async (req, res) => {
       }
       // Interpolated into shell commands: constrain to safe shapes.
       const invalid =
-        /^[A-Za-z0-9.\-:]+$/.test(sshHost) === false
-          ? "sshHost"
-          : /^[A-Za-z0-9._\-]+$/.test(sshUser) === false
-            ? "sshUser"
-            : /^[A-Za-z0-9._/\-]+$/.test(sshPath) === false
-              ? "sshPath"
-              : Number.isInteger(Number(sshPort)) === false ||
-                  Number(sshPort) < 1 ||
-                  Number(sshPort) > 65535
-                ? "sshPort"
-                : undefined;
+        HOSTNAME_RE.test(domain) === false
+          ? "domain"
+          : /^[A-Za-z0-9.\-:]+$/.test(sshHost) === false
+            ? "sshHost"
+            : /^[A-Za-z0-9._\-]+$/.test(sshUser) === false
+              ? "sshUser"
+              : /^[A-Za-z0-9._/\-]+$/.test(sshPath) === false
+                ? "sshPath"
+                : Number.isInteger(Number(sshPort)) === false ||
+                    Number(sshPort) < 1 ||
+                    Number(sshPort) > 65535
+                  ? "sshPort"
+                  : undefined;
       if (invalid !== undefined) {
         res.writeHead(400);
         res.end(`Invalid ${invalid}`);
@@ -2549,6 +2220,11 @@ const server = createServer(async (req, res) => {
       if (!domain) {
         res.writeHead(400);
         res.end("Missing domain");
+        return;
+      }
+      if (HOSTNAME_RE.test(domain) === false) {
+        res.writeHead(400);
+        res.end("Invalid domain");
         return;
       }
       try {

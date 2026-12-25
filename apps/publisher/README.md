@@ -40,6 +40,8 @@ SSR mode needs `/var/run/docker.sock` mounted.
 
 ## API
 
+Every `POST` needs `Authorization: Bearer <TRPC_SERVER_API_TOKEN>`.
+
 | Method   | Path                 | Description                                                                                                                                                                                                                                                                                            |
 | -------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST`   | `/publish`           | Body: `{ buildId, builderOrigin, renderMode: "ssg" \| "ssr", host: "local" \| "cloudflare" \| "ssh" \| "coolify" }`, plus `coolifyWebhookUrl` / `coolifyWebhookToken?` for Coolify and `formEmail?: { url, token }` for local SSR. Legacy `buildMode` still accepted. Returns `{ success, logHandle }` |
@@ -60,6 +62,7 @@ ssh-keygen -t ed25519 -f ./ws_deploy -N ''
 ssh-copy-id -i ./ws_deploy.pub deploy@my-server
 
 curl -X POST http://publisher:4000/targets/ssh-setup \
+  -H "authorization: Bearer $TRPC_SERVER_API_TOKEN" \
   -H 'content-type: application/json' \
   -d "{\"domain\":\"my-site\",\"sshHost\":\"my-server\",\"sshUser\":\"deploy\",\"sshPath\":\"/var/www/my-site\",\"sshPrivateKey\":\"$(awk '{printf "%s\\n", $0}' ./ws_deploy)\",\"publicUrl\":\"https://my-site.com\"}"
 ```
