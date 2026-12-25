@@ -7,6 +7,8 @@ import {
 } from "@webstudio-is/react-sdk/runtime";
 import { BrowserCurrentUrlProvider } from "@webstudio-is/sdk-components-react";
 import { ActionResourcesContext } from "__WEBHOOK_FORM__";
+import { FormRequestsContext } from "__RESOURCE_FORM__";
+import { getManagedFormResourceGraph } from "__FORM_REQUESTS__";
 import { assetBaseUrl, imageLoader } from "__CONSTANTS__";
 import { assetUrlsByPath } from "__ASSETS__";
 import { Page, breakpoints, siteName } from "__CLIENT__";
@@ -45,13 +47,19 @@ const PageComponent = ({ data }: { data: PageContext["data"] }) => {
     () => new Map(Object.entries(actionResources)),
     [actionResources]
   );
+  const formRequests = useMemo(
+    () => ({ system, getGraph: getManagedFormResourceGraph }),
+    [system]
+  );
 
   return (
     <ReactSdkContext.Provider value={sdkContext}>
       <ActionResourcesContext.Provider value={actionResourcesMap}>
-        <BrowserCurrentUrlProvider serverUrl={url}>
-          <PageBoundary pageKey={pageKey} system={system} />
-        </BrowserCurrentUrlProvider>
+        <FormRequestsContext.Provider value={formRequests}>
+          <BrowserCurrentUrlProvider serverUrl={url}>
+            <PageBoundary pageKey={pageKey} system={system} />
+          </BrowserCurrentUrlProvider>
+        </FormRequestsContext.Provider>
       </ActionResourcesContext.Provider>
       <PageSettingsMeta
         url={url}
