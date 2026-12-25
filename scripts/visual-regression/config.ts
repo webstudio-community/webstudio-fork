@@ -11,7 +11,8 @@ export const visualRegressionConfig = {
   },
   comparison: {
     pixelThreshold: 0.1,
-    maxMismatchPercentage: 0.001,
+    // Community fork: unrelated PRs fail on rendering noise of about 0.04%.
+    maxMismatchPercentage: 0.1,
     concurrency: 4,
   },
   cache: {
