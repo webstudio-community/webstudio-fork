@@ -7,4 +7,4 @@ type UploadTicketBase = {
 
 export type UploadTicket =
   | (UploadTicketBase & { deduplicated: false })
-  | (UploadTicketBase & { deduplicated: true; asset: Asset });
+  | (UploadTicketBase & { deduplicated: true; asset: Asset; restored?: true });

@@ -1,8 +1,9 @@
 import { Sha256 } from "@aws-crypto/sha256-js";
 import { SignatureV4 } from "@smithy/signature-v4";
-import type { AssetObjectStore } from "../../client";
+import type { AssetObjectRemover, AssetObjectStore } from "../../client";
 import { uploadToS3 } from "./upload";
 import { readFromS3 } from "./read";
+import { deleteFromS3 } from "./delete";
 
 type S3StorageOptions = {
   endpoint: string;
@@ -32,7 +33,7 @@ const createS3Signer = (options: S3StorageOptions) =>
 
 export const createS3AssetObjectStore = (
   options: S3ClientOptions
-): AssetObjectStore => {
+): AssetObjectStore & AssetObjectRemover => {
   const signer = createS3Signer(options);
   const uploadFile: AssetObjectStore["uploadFile"] = async (
     name,
@@ -62,6 +63,13 @@ export const createS3AssetObjectStore = (
         signer,
         name,
         range,
+        endpoint: options.endpoint,
+        bucket: options.bucket,
+      }),
+    deleteFile: (name) =>
+      deleteFromS3({
+        signer,
+        name,
         endpoint: options.endpoint,
         bucket: options.bucket,
       }),

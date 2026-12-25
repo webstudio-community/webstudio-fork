@@ -134,6 +134,23 @@ const findAsset = async ({
   return result.data ?? undefined;
 };
 
+const findDeletedAssetId = async (
+  projectId: string,
+  name: string,
+  context: AppContext
+) => {
+  const result = await context.postgrest.client
+    .from("DeletedAsset")
+    .select("id")
+    .eq("projectId", projectId)
+    .eq("name", name)
+    .order("deletedAt", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  assertPostgrestSuccess(result);
+  return result.data?.id;
+};
+
 const getContentDeduplicationExtension = (filename: string) =>
   getFileExtension(filename)?.toLowerCase() ?? "";
 
@@ -199,8 +216,15 @@ const findContentHashUploadTicket = async ({
         identity: assetIdentity,
         context,
       });
+      // Reusing the id repairs the elements that still reference the asset.
+      const deletedAssetId =
+        existingAsset === undefined
+          ? await findDeletedAssetId(projectId, file.name, context)
+          : undefined;
       let asset = existingAsset ?? {
-        id: getDeduplicatedAssetId(projectId, file.name, assetIdentity),
+        id:
+          deletedAssetId ??
+          getDeduplicatedAssetId(projectId, file.name, assetIdentity),
         projectId,
         ...assetIdentity,
       };
@@ -266,6 +290,9 @@ const findContentHashUploadTicket = async ({
         name: file.name,
         deduplicated: true,
         asset: { ...formattedAsset, id: asset.id },
+        ...(deletedAssetId !== undefined || file.isDeleted
+          ? { restored: true as const }
+          : {}),
       };
     }
     if (

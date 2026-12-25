@@ -88,6 +88,13 @@ const environment = z.object({
     .transform((val) => (val ? parseInt(val, 10) : 5))
     .pipe(z.number().int().nonnegative()),
 
+  // Applies to the whole trash: assets, projects and orphan published sites.
+  // dry-run: only log what would be erased
+  ASSET_TRASH_CLEANUP: z.preprocess(
+    emptyAsUndefined,
+    z.enum(["on", "dry-run", "off"]).default("on")
+  ),
+
   PUBLISHER_HOST: z.string().default("wstd.work"),
 
   STAGING_USERNAME: z.string().default("admin"),
@@ -164,6 +171,7 @@ const rawEnv = {
   ENTRI_APPLICATION_ID: process.env.ENTRI_APPLICATION_ID,
   ENTRI_SECRET: process.env.ENTRI_SECRET,
   BACKUP_RETENTION: process.env.BACKUP_RETENTION,
+  ASSET_TRASH_CLEANUP: process.env.ASSET_TRASH_CLEANUP,
   PUBLISHER_HOST: process.env.PUBLISHER_HOST,
   STAGING_USERNAME: process.env.STAGING_USERNAME,
   STAGING_PASSWORD: process.env.STAGING_PASSWORD,

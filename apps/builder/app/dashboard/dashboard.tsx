@@ -18,7 +18,7 @@ import {
   InsetList,
   InsetListItem,
 } from "@webstudio-is/design-system";
-import { BodyIcon } from "@webstudio-is/icons";
+import { BodyIcon, TrashIcon } from "@webstudio-is/icons";
 import {
   NavLink,
   useLocation,
@@ -35,6 +35,7 @@ import { CollapsibleSection } from "~/builder/shared/collapsible-section";
 import { ProfileMenu } from "./profile-menu";
 import { Projects } from "./projects/projects";
 import { Welcome } from "./welcome/welcome";
+import { Trash } from "./trash/trash";
 import { Header } from "./shared/layout";
 import { help, socialLinks } from "~/shared/help";
 import { SearchResults } from "./search/search-results";
@@ -176,6 +177,10 @@ const getView = (
     return "search";
   }
 
+  if (pathname === dashboardPath("trash")) {
+    return "trash";
+  }
+
   if (hasProjects === false && isWorkspaceSuspended === false) {
     return "welcome";
   }
@@ -226,6 +231,11 @@ export const Dashboard = () => {
       to: dashboardPath("projects"),
       prefix: <BodyIcon />,
       children: "Projects",
+    },
+    {
+      to: dashboardPath("trash"),
+      prefix: <TrashIcon />,
+      children: "Trash",
     },
   ];
 
@@ -353,6 +363,7 @@ export const Dashboard = () => {
         {view === "welcome" && (
           <Welcome currentWorkspaceId={currentWorkspaceId} />
         )}
+        {view === "trash" && <Trash />}
         {view === "search" && <SearchResults {...data} />}
       </Flex>
       <CloneProject projectToClone={projectToClone} />

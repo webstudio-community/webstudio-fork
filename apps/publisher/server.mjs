@@ -1836,6 +1836,54 @@ const teardownSite = async (domain, state) => {
   log(`Tore down ${domain}`);
 };
 
+const isAuthorized = (req) =>
+  SERVICE_TOKEN !== "" &&
+  req.headers.authorization === `Bearer ${SERVICE_TOKEN}`;
+
+const readSiteState = async (domain) => {
+  try {
+    return JSON.parse(
+      await readFile(join(WORK_DIR, domain, "state.json"), "utf8")
+    );
+  } catch {
+    return {};
+  }
+};
+
+const listSites = async () => {
+  let entries = [];
+  try {
+    entries = await readdir(WORK_DIR, { withFileTypes: true });
+  } catch {
+    /* nothing published yet */
+  }
+  const sites = [];
+  for (const entry of entries) {
+    // Skips the npm cache.
+    if (entry.isDirectory() === false || !HOSTNAME_RE.test(entry.name)) {
+      continue;
+    }
+    const workDir = join(WORK_DIR, entry.name);
+    const { publishDomain, customDomains = [] } = await readSiteState(
+      entry.name
+    );
+    const times = await Promise.all(
+      [workDir, join(workDir, "state.json")].map((path) =>
+        stat(path).then(
+          ({ mtimeMs }) => mtimeMs,
+          () => 0
+        )
+      )
+    );
+    sites.push({
+      domain: entry.name,
+      hostnames: [publishDomain, ...customDomains].filter(Boolean),
+      updatedAt: new Date(Math.max(...times)).toISOString(),
+    });
+  }
+  return sites;
+};
+
 // Unknown hostnames succeed so a retried project deletion can't fail.
 const unpublishHostname = async (hostname) => {
   let entries = [];
@@ -2189,6 +2237,34 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ success: false, error: error.message }));
       }
     });
+    return;
+  }
+
+  if (req.url === "/sites" || req.url.startsWith("/sites/")) {
+    const reply = (status, body) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (isAuthorized(req) === false) {
+      reply(401, { error: "Unauthorized" });
+      return;
+    }
+    try {
+      if (req.method === "GET" && req.url === "/sites") {
+        reply(200, await listSites());
+        return;
+      }
+      const domain = req.url.slice("/sites/".length);
+      if (req.method === "DELETE" && HOSTNAME_RE.test(domain)) {
+        await teardownSite(domain, await readSiteState(domain));
+        reply(200, { success: true });
+        return;
+      }
+      reply(400, { error: "Invalid request" });
+    } catch (error) {
+      logErr(`${req.method} ${req.url} failed: ${error.message}`);
+      reply(500, { error: error.message });
+    }
     return;
   }
 

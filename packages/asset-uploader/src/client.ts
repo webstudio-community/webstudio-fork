@@ -41,4 +41,9 @@ export type AssetObjectReader = {
   }>;
 };
 
+export type AssetObjectRemover = {
+  /** Succeeds when the object does not exist. */
+  deleteFile: (name: string) => Promise<void>;
+};
+
 export type AssetObjectStore = AssetObjectWriter & AssetObjectReader;

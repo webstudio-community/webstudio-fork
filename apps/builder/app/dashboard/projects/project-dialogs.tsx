@@ -373,7 +373,7 @@ export const DeleteProjectDialog = ({
             below.
           </Label>
         }
-        description="This project and its styles, pages and images will be deleted permanently."
+        description="This project will go offline and move to the trash. It is erased after 30 days."
         primaryButton={
           <Button
             type="submit"
@@ -381,7 +381,7 @@ export const DeleteProjectDialog = ({
             disabled={isMatch === false}
             state={state === "idle" ? undefined : "pending"}
           >
-            Delete Forever
+            Delete
           </Button>
         }
         width={theme.spacing["33"]}

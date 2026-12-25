@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
@@ -81,6 +81,10 @@ const uploadedFile = {
 };
 
 describe("createUploadTicket", () => {
+  beforeEach(() => {
+    server.use(db.get("DeletedAsset", () => json(null)));
+  });
+
   test.each([
     { meta: "{}", isDeleted: false },
     { meta: "{}", isDeleted: true },
@@ -510,6 +514,7 @@ describe("createUploadTicket", () => {
       assetId: expect.any(String),
       name: "existing.png",
       deduplicated: true,
+      restored: true,
       asset: { id: expect.any(String), name: "existing.png" },
     });
     if (ticket.deduplicated === false) {
@@ -523,6 +528,34 @@ describe("createUploadTicket", () => {
       name: "existing.png",
       filename: "photo",
     });
+  });
+
+  test("restores a deleted asset with its original id", async () => {
+    let insertedAsset: unknown;
+    server.use(
+      ownershipHandler,
+      db.get("File", () => json([uploadedFile])),
+      db.get("Asset", () => json(null)),
+      db.get("DeletedAsset", () => json({ id: "original-asset" })),
+      ...availableAssetCapacityHandlers(),
+      db.post("Asset", async ({ request }) => {
+        insertedAsset = await request.json();
+        return empty({ status: 201 });
+      })
+    );
+
+    await expect(
+      createUploadTicket(
+        {
+          projectId: "project-1",
+          type: "image/png",
+          filename: "photo.png",
+          contentHash: "hash-1",
+        },
+        createContext()
+      )
+    ).resolves.toMatchObject({ assetId: "original-asset", restored: true });
+    expect(insertedAsset).toMatchObject({ id: "original-asset" });
   });
 
   test("reuses an uploaded file without an asset", async () => {

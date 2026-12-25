@@ -238,6 +238,9 @@ const createImportFixture = ({
       async uploadFile() {
         throw new Error("Unused");
       },
+      async deleteFile() {
+        throw new Error("Unused");
+      },
     }),
     fetchResource: fetchResource ?? defaultFetchResource,
     getMaxUploadSize: () => maxUploadSize,

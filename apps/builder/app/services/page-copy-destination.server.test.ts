@@ -179,6 +179,9 @@ const fixture = ({
       async uploadFile() {
         throw new Error("Same-storage alias uploaded bytes");
       },
+      async deleteFile() {
+        throw new Error("Unused");
+      },
     }),
   });
   const transfer = (

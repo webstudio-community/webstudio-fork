@@ -1,4 +1,5 @@
 export * from "./db/project";
+export { generateDomain } from "./db/project-domain";
 export * from "./db/build-patch";
 export * from "./db/build-patch-core";
 export * from "./db/build-patch-permissions";

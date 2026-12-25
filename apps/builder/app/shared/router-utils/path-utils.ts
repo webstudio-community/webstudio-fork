@@ -79,7 +79,7 @@ export const builderUrl = ({
 };
 
 export const dashboardPath = (
-  view: "templates" | "search" | "projects" = "projects"
+  view: "templates" | "search" | "trash" | "projects" = "projects"
 ) => {
   if (view === "projects") {
     return `/dashboard`;

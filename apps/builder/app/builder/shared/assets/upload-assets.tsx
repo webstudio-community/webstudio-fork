@@ -601,6 +601,12 @@ const handleAfterSubmit = (
   );
 };
 
+export const addRestoredAsset = (asset: Asset, projectId: string) => {
+  if ($assets.get().has(asset.id) === false) {
+    safeSetAsset(asset, projectId);
+  }
+};
+
 const imageWidth = css({
   maxWidth: "100%",
 });
@@ -859,7 +865,7 @@ export const uploadAssets = async <T extends File | URL>(
           fileData.folderId
         );
         publishUploadedAssetId(fileData, uploadKey, ticket.assetId);
-        toast.info("Asset already exists");
+        toast.info(ticket.restored ? "Asset restored" : "Asset already exists");
         return { assetId: ticket.assetId, succeeded: true };
       }
       addUploadingFilesData([fileData]);

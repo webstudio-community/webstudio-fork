@@ -1,6 +1,7 @@
-import type { AssetObjectStore } from "../../client";
+import type { AssetObjectRemover, AssetObjectStore } from "../../client";
 import { uploadToFs } from "./upload";
 import { readFromFs } from "./read";
+import { deleteFromFs } from "./delete";
 
 type FsClientOptions = {
   fileDirectory: string;
@@ -9,7 +10,7 @@ type FsClientOptions = {
 
 export const createFsAssetObjectStore = (
   options: FsClientOptions
-): AssetObjectStore => {
+): AssetObjectStore & AssetObjectRemover => {
   return {
     uploadFile: (name, type, data, assetInfoFallback, assetDataOverride) =>
       uploadToFs({
@@ -23,5 +24,7 @@ export const createFsAssetObjectStore = (
       }),
     readFile: (name, range) =>
       readFromFs({ name, range, fileDirectory: options.fileDirectory }),
+    deleteFile: (name) =>
+      deleteFromFs({ name, fileDirectory: options.fileDirectory }),
   };
 };

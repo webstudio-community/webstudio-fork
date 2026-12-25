@@ -7,7 +7,7 @@ import {
   validateAssetReadRange,
 } from "../../client";
 
-const isPathInside = (root: string, path: string) => {
+export const isPathInside = (root: string, path: string) => {
   const relativePath = relative(root, path);
   return (
     relativePath !== "" &&
