@@ -11,6 +11,7 @@ export const publishInput = z.object({
   // Forwarded per site, not stored.
   coolifyWebhookUrl: z.string().optional(),
   coolifyWebhookToken: z.string().optional(),
+  formEmail: z.object({ url: z.string(), token: z.string() }).optional(),
   branchName: z.string(),
   logProjectName: z.string(),
 });
