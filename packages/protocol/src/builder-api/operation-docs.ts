@@ -753,7 +753,7 @@ const curatedPublicApiOperationDocumentation = [
   {
     command: "publish",
     description:
-      "Publish the configured project to staging or production, or prepare a static export. Uses the project domain by default and, for production, active verified custom domains. If local development cannot contact the deployment backend, the JSON response includes warning while still returning the local publish job id.",
+      "Publish the configured project to staging or production, or prepare a static export. Uses the project domain by default and, for production, active verified custom domains. Without renderMode or host, reuses those of the previous publish (see list-publishes). If local development cannot contact the deployment backend, the JSON response includes warning while still returning the local publish job id.",
     requiredOptions: ["target", "json"],
     examples: [
       "webstudio publish --target production --json",
@@ -764,7 +764,7 @@ const curatedPublicApiOperationDocumentation = [
   {
     command: "list-publishes",
     description:
-      "List recorded staging and production publishes for the configured project. Blocked audits and static exports do not appear in this list.",
+      "List recorded staging and production publishes for the configured project, with their renderMode and host. Blocked audits and static exports do not appear in this list.",
     examples: ["webstudio list-publishes --json"],
   },
   {
