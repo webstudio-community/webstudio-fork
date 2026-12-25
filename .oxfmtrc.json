@@ -4,6 +4,7 @@
   "printWidth": 80,
   "sortPackageJson": false,
   "ignorePatterns": [
+    ".claude/skills/ponytail*/**",
     "pnpm-lock.yaml",
     "packages/prisma-client/prisma/migrations/*/client",
     "packages/prisma-client/**/*.d.ts",
