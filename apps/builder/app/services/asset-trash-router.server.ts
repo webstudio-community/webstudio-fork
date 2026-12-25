@@ -120,7 +120,7 @@ export const assetTrashRouter = router({
           ctx.postgrest.client,
           createAssetClient()
         );
-        return { success: true as const, data: undefined };
+        return { success: true as const, data: null };
       } catch (error) {
         return createErrorResponse(error);
       }

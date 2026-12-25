@@ -87,7 +87,7 @@ export const projectTrashRouter = router({
         await assertProjectCapacity(project.ownerId, ctx);
       }
       await restoreDeletedProject(project, ctx.postgrest.client);
-      return { success: true as const, data: undefined };
+      return { success: true as const, data: null };
     } catch (error) {
       return createErrorResponse(error);
     }
@@ -103,7 +103,7 @@ export const projectTrashRouter = router({
           ctx.postgrest.client,
           createAssetClient()
         );
-        return { success: true as const, data: undefined };
+        return { success: true as const, data: null };
       } catch (error) {
         return createErrorResponse(error);
       }
