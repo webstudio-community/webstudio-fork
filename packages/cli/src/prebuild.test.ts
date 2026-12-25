@@ -1289,6 +1289,111 @@ describe("prebuild", () => {
     expect(nodeAdapter).not.toContain("EMAIL_SERVICE");
   });
 
+  describe("form emails of Docker sites", () => {
+    const emailRequest: ResourceRequest = {
+      name: "Email",
+      url: "",
+      method: "post",
+      searchParams: [],
+      headers: [],
+      control: "email",
+      email: {
+        recipientMode: "project",
+        recipients: [{ address: "owner@example.com" }],
+        subject: "Submission",
+        body: "Submitted fields",
+        includeAttachments: false,
+      },
+    };
+
+    const loadEmailSender = async () => {
+      await prebuild({
+        assets: false,
+        template: ["react-router", "react-router-docker"],
+      });
+      await expect(
+        readFile(
+          "app/__generated__/$resources.managed-form-fetch.server.ts",
+          "utf8"
+        )
+      ).resolves.toContain('from "../form-email.server"');
+      await symlink(join(originalCwd, "node_modules"), "node_modules", "dir");
+      const bundle = await build({
+        entryPoints: [join(tempDir, "app/form-email.server.ts")],
+        bundle: true,
+        format: "esm",
+        platform: "node",
+        conditions: ["webstudio"],
+        write: false,
+      });
+      const adapter = await import(
+        /* @vite-ignore */
+        `data:text/javascript;base64,${Buffer.from(
+          bundle.outputFiles[0].text
+        ).toString("base64")}`
+      );
+      return adapter.createManagedFormEmailSender({
+        context: undefined,
+        formData: new FormData(),
+        projectId: "project-id",
+      }) as NonNullable<EmailResourceLoadOptions["sendEmail"]>;
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      globalThis.fetch = originalFetch;
+    });
+
+    test(
+      "sends through the builder",
+      async () => {
+        vi.stubEnv("FORM_EMAIL_URL", "https://builder.example/rest/form-email");
+        vi.stubEnv("FORM_EMAIL_TOKEN", "site-token");
+        const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+          Response.json({
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            data: { id: "sent" },
+          })
+        );
+        const sendEmail = await loadEmailSender();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        await expect(sendEmail(emailRequest, {})).resolves.toMatchObject({
+          ok: true,
+          data: { id: "sent" },
+        });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://builder.example/rest/form-email");
+        expect(init.headers).toMatchObject({
+          authorization: "Bearer site-token",
+          "x-webstudio-project-id": "project-id",
+        });
+        expect(JSON.parse(String(init.body))).toEqual({
+          to: [{ address: "owner@example.com" }],
+          subject: "Submission",
+          text: "Submitted fields",
+        });
+      },
+      slowPrebuildTestTimeout
+    );
+
+    test(
+      "reports a site without access to the builder",
+      async () => {
+        vi.stubEnv("FORM_EMAIL_URL", "");
+        vi.stubEnv("FORM_EMAIL_TOKEN", "");
+        const sendEmail = await loadEmailSender();
+        await expect(sendEmail(emailRequest, {})).resolves.toMatchObject({
+          ok: false,
+          status: 503,
+          data: { error: { code: "EMAIL_NOT_CONFIGURED" } },
+        });
+      },
+      slowPrebuildTestTimeout
+    );
+  });
+
   test.each(["saas", undefined] as const)(
     "allows sibling API hosts but blocks published site aliases on Cloudflare (%s)",
     async (destination) => {
@@ -8062,7 +8167,7 @@ export const createManagedFormResourceFetch = () => {
 
     await prebuild({ assets: false, template: ["ssg"] });
 
-    // SSG sites install upstream's sdk-components-react, which lacks both symbols.
+    // SSG sites install upstream's sdk-components-react, which lacks these symbols.
     const pageTemplate = await readFile("pages/index/+Page.tsx", "utf8");
     expect(pageTemplate).toMatch(
       /import \{ ActionResourcesContext \} from "[^"]*\/webhook-form"/
@@ -8071,9 +8176,9 @@ export const createManagedFormResourceFetch = () => {
       "app/__generated__/_index.tsx",
       "utf8"
     );
-    expect(generatedComponent).toContain('from "../webhook-form"');
+    expect(generatedComponent).toContain('from "../resource-form"');
     expect(generatedComponent).not.toMatch(
-      /import \{[^}]*\bForm\b[^}]*\} from "@webstudio-is\/sdk-components-react/
+      /import \{[^}]*Form\b[^}]*\} from "@webstudio-is\/sdk-components-react/
     );
 
     await symlink(join(originalCwd, "node_modules"), "node_modules", "dir");
@@ -8100,6 +8205,208 @@ export const createManagedFormResourceFetch = () => {
     expect(generatedPage).toContain("const formData: any = undefined");
     expect(generatedPage).toContain("const browserInfo: any = undefined");
   }, 30_000);
+
+  test("submits both Form components from the browser in SSG sites", async () => {
+    const formData = encodeDataSourceVariable("formData");
+    const createForm = (id: string, component: string) =>
+      [id, { id, component, children: [] }] as [string, Omit<Instance, "type">];
+    const siteData = createSiteData({
+      formComponentIdentityVersion: 1,
+      instances: [
+        [
+          "root",
+          {
+            id: "root",
+            component: "Box",
+            children: ["form", "emailForm", "webhookForm"].map((value) => ({
+              type: "id" as const,
+              value,
+            })),
+          },
+        ],
+        createForm("form", "ResourceForm"),
+        createForm("emailForm", "ResourceForm"),
+        createForm("webhookForm", "WebhookForm"),
+      ],
+      props: [
+        [
+          "action",
+          {
+            id: "action",
+            instanceId: "form",
+            name: "action",
+            type: "json",
+            value: [{ dataSourceId: "destination" }],
+          },
+        ],
+        [
+          "emailAction",
+          {
+            id: "emailAction",
+            instanceId: "emailForm",
+            name: "action",
+            type: "json",
+            value: [{ dataSourceId: "email-source" }],
+          },
+        ],
+        [
+          "webhookAction",
+          {
+            id: "webhookAction",
+            instanceId: "webhookForm",
+            name: "action",
+            type: "resource",
+            value: "webhook",
+          },
+        ],
+      ],
+      dataSources: [
+        [
+          "formData",
+          {
+            type: "parameter",
+            id: "formData",
+            name: "formData",
+            scopeInstanceId: "form",
+          },
+        ],
+        [
+          "destination",
+          {
+            type: "resource",
+            id: "destination",
+            name: "Destination",
+            scopeInstanceId: "form",
+            resourceId: "submit",
+          },
+        ],
+        [
+          "email-source",
+          {
+            type: "resource",
+            id: "email-source",
+            name: "Email",
+            scopeInstanceId: "emailForm",
+            resourceId: "email",
+          },
+        ],
+      ],
+      resources: [
+        [
+          "submit",
+          {
+            id: "submit",
+            name: "Submit",
+            method: "post",
+            url: `"https://receiver.example/form"`,
+            headers: [{ name: "Content-Type", value: `"application/json"` }],
+            body: `({ message: ${formData}.message })`,
+          },
+        ],
+        [
+          "email",
+          {
+            id: "email",
+            name: "Email",
+            control: "email",
+            method: "post",
+            url: `""`,
+            headers: [],
+            email: {
+              recipientMode: "custom",
+              recipients: "private@example.com",
+            },
+          },
+        ],
+        [
+          "webhook",
+          {
+            id: "webhook",
+            name: "Webhook",
+            method: "post",
+            url: `"https://receiver.example/webhook"`,
+            headers: [],
+          },
+        ],
+      ],
+    });
+    await writeSiteData(siteData);
+    await prebuild({ assets: false, template: ["ssg"] });
+
+    const generatedComponent = await readFile(
+      "app/__generated__/_index.tsx",
+      "utf8"
+    );
+    expect(generatedComponent).toContain('from "../resource-form"');
+    expect(generatedComponent).toContain('from "../webhook-form"');
+    const generatedForms = await readFile(
+      "app/__generated__/_index.forms.ts",
+      "utf8"
+    );
+    expect(generatedForms).toContain("https://receiver.example/form");
+    expect(generatedForms).not.toContain("private@example.com");
+
+    await symlink(join(originalCwd, "node_modules"), "node_modules", "dir");
+    await build({
+      stdin: {
+        contents: `
+          export { submitFromBrowser } from "./app/resource-form";
+          export { getManagedFormResourceGraph } from "./app/__generated__/_index.forms";
+        `,
+        resolveDir: tempDir,
+      },
+      outfile: join(tempDir, "forms.mjs"),
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      packages: "external",
+      jsx: "automatic",
+    });
+    const { submitFromBrowser, getManagedFormResourceGraph } = await import(
+      pathToFileURL(join(tempDir, "forms.mjs")).href
+    );
+    vi.stubGlobal("window", {
+      location: { href: "https://example.com/?source=ad" },
+    });
+    vi.stubGlobal("document", { referrer: "" });
+    vi.stubGlobal("navigator", {
+      userAgent: "Test",
+      language: "en",
+      brave: {},
+    });
+    const received: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        received.push({ url: request.url, body: await request.json() });
+        return Response.json({ accepted: true });
+      }
+    );
+    await expect(
+      submitFromBrowser(
+        {
+          system: { params: {}, search: {}, origin: "", pathname: "/" },
+          getGraph: getManagedFormResourceGraph,
+        },
+        "form",
+        { message: "Hello" },
+        new AbortController().signal
+      )
+    ).resolves.toMatchObject({ success: true });
+    expect(received).toEqual([
+      { url: "https://receiver.example/form", body: { message: "Hello" } },
+    ]);
+    vi.unstubAllGlobals();
+    globalThis.fetch = originalFetch;
+
+    await prerenderSsg();
+    const html = (await readFile("dist/client/index.html", "utf8")).replaceAll(
+      "\\/",
+      "/"
+    );
+    expect(html).toContain("https://receiver.example/webhook");
+    expect(html).not.toContain("private@example.com");
+  }, 60_000);
 
   test("ignores dynamic SSG pages without enumerable Assets query paths", async () => {
     await writeSiteData(

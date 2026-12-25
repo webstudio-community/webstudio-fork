@@ -476,6 +476,7 @@ const resolvePublishMode = async (
       pages: build.pages,
       instances: new Map(build.instances.map((item) => [item.id, item])),
       props: new Map(build.props.map((item) => [item.id, item])),
+      dataSources: new Map(build.dataSources.map((item) => [item.id, item])),
       resources: new Map(build.resources.map((item) => [item.id, item])),
     });
   }
@@ -566,6 +567,10 @@ export const publishProject = async (
       host,
       coolifyWebhookUrl,
       coolifyWebhookToken,
+      formEmail:
+        renderMode === "ssr"
+          ? context.deployment.getFormEmailAccess?.(project.id)
+          : undefined,
       logProjectName: `${project.title} - ${project.id}`,
     });
   } catch (error) {

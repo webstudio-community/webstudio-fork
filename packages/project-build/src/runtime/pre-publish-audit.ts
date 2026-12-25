@@ -16,7 +16,7 @@ import {
 import type { ProjectSettings } from "../shared/project-settings";
 import { isTreeSatisfyingContentModel } from "./content-model";
 import { getProjectCustomCodeValidation } from "./html-code-validation";
-import { getSsgIncompatibility } from "./ssg-compatibility";
+import { getSsgIssues } from "./ssg-compatibility";
 
 export type RenderMode = "ssg" | "ssr";
 
@@ -230,7 +230,7 @@ const checkDeprecatedWebhookForms: PrePublishAuditCheck = ({
 
 type SsgAuditContext = Pick<
   PrePublishAuditContext,
-  "pages" | "instances" | "props" | "resources" | "renderMode"
+  "pages" | "instances" | "props" | "dataSources" | "resources" | "renderMode"
 >;
 
 const checkProjectCustomCode: PrePublishAuditCheck = ({
@@ -244,6 +244,7 @@ const checkSSGIncompatibleComponents = ({
   pages,
   instances,
   props,
+  dataSources,
   resources,
   renderMode,
 }: SsgAuditContext): PrePublishAuditFinding[] => {
@@ -279,17 +280,16 @@ const checkSSGIncompatibleComponents = ({
         }
       }
 
-      const incompatibilityReason = getSsgIncompatibility({
+      for (const { severity, message } of getSsgIssues({
         instance: { component: componentName, id: instance.id },
         props,
+        dataSources,
         resources,
-      });
-
-      if (incompatibilityReason !== undefined) {
+      })) {
         findings.push({
           ruleId: "ssg-incompatible-component",
-          severity: "warning",
-          message: `${componentName} is not compatible with SSG mode. ${incompatibilityReason}`,
+          severity,
+          message,
           location: {
             pageId: page.id,
             pageName: page.name,

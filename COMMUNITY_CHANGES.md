@@ -11,14 +11,15 @@ every sync:
 6. `feat(build-router): migrate build REST endpoints to tRPC`
 7. `fix(pages): add PageTemplate schema and fix pageTemplates Map deserialization`
 8. `ci: docker publish/cleanup and upstream sync workflows` — image build on PR/develop/release, GHCR pruning, scheduled upstream sync (publisher rebuild trigger, fixture-stamp conflict auto-resolution, flaky CLI test retry, deterministic `bundleVersion` re-stamp script)
-9. `fix(webhook-form): make Webhook Form work in SSG sites with a single bot field` — client-POST Webhook Form shipped with the generated SSG site (`app/webhook-form.tsx`); to revisit when upstream's new webhook form lands
+9. `fix(webhook-form): make Webhook Form work in SSG sites with a single bot field` — the generated SSG site ships both forms (`app/webhook-form.tsx`, `app/resource-form.tsx`), which send their HTTP requests from the browser; the publish audit blocks forms that need a server
 10. `feat(mcp): instance-served CLI for MCP clients` — builder image packs a CLI from its own commit and serves it as an npm registry (`/npm/`), so MCP writes stay compatible without tracking upstream's npm CLI; no upstream update nudge for `-fork-<sha>` versions
 11. `feat: LottiePlayer component (pending upstream #5849)` — Lottie JSON player + asset thumbnails in the builder; the CLI ships the component inside generated sites (`app/lottie-player.tsx`, `community-lottie-player.ts`) since they install upstream's `sdk-components-react` from npm; drop when upstream merges webstudio-is/webstudio#5849
 12. `feat(self-host): implement BACKUP_RETENTION for automatic backup cleanup` — `BACKUP_RETENTION` cleanup of old published builds after each publish
 13. `fix: preview animations in the canvas without the private submodule` — canvas aliases the animation entry to the upstream npm build when the private submodule is absent
 14. `fix(project): close unterminated JSDoc comment in softDeleteProject` — unclosed JSDoc swallowed `softDeleteProject`
 15. `feat(self-host): accounts, invitations and plan management` — `ADMIN_EMAIL` / `ADMIN_PASSWORD`, `SIGNUP_MODE`, password accounts with SMTP invitations and resets, `/admin` for users and plans, revocable sessions; writes upstream `Product` / `TransactionLog`
-16. `feat(assets): trash for deleted assets` — trash in the Assets panel, the dashboard and `/admin`; restore with the original id, daily erasure from storage after 30 days (`ASSET_TRASH_CLEANUP=on|dry-run|off`)
+16. `feat(self-host): send form emails through SMTP` — SSR sites post form emails to the builder (`/rest/form-email`) with a per-project token; previews use the same mail server
+17. `feat(assets): trash for deleted assets` — trash in the Assets panel, the dashboard and `/admin`; restore with the original id, daily erasure from storage after 30 days (`ASSET_TRASH_CLEANUP=on|dry-run|off`)
 
 > **Maintainers**: new PRs are squash-merged on `develop`, then folded into the
 > relevant patch (or added as a new one, updating this list) at the next
