@@ -39,7 +39,7 @@ Node.js service (ESM, no build step, no npm dependencies): the whole service is
 - **Generated sites install `@webstudio-is/*` from npm upstream**: a fork fix on
   those packages never reaches them. Patch inside the build (`patch-navlink.cjs`)
   or through the CLI template.
-- `TARGET_VIKE` pins vike; don't change without testing a publish.
+- The SSG template pins vike: never override it here, text pages need that version.
 - `PINNED_ROLLUP` works around rollup 4.68.6 on musl; drop once fixed.
 - `patchDataFilesForPrerender`: `pageContext.headers` is empty at prerender.
 - Cloudflare: wrangler comes from the template's `node_modules`, the project is

@@ -639,8 +639,6 @@ const cfProjectHost = new Map();
 // rollup 4.68.6 (rollup/rollup#6669) fails with "Code is nested too deeply" on
 // musl, which every site build uses (node:22-alpine). Remove once fixed upstream.
 const PINNED_ROLLUP = "4.68.5";
-// The version the SSG template targets.
-const TARGET_VIKE = "0.4.229";
 
 // Must run before any npm install. In the Docker build it also busts the cached
 // `npm install --package-lock-only` layer.
@@ -648,9 +646,6 @@ const pinSiteDependencies = async (workDir) => {
   const packageJsonPath = join(workDir, "package.json");
   const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
   pkg.overrides = { ...pkg.overrides, rollup: PINNED_ROLLUP };
-  if (pkg.dependencies?.vike) {
-    pkg.dependencies.vike = TARGET_VIKE;
-  }
   await writeFile(packageJsonPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
   return pkg;
 };
