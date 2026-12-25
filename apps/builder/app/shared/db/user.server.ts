@@ -179,6 +179,18 @@ export const createOrLoginWithDev = async (
   return newUser;
 };
 
+export const createOrLoginWithEmail = async (
+  context: AppContext,
+  email: string
+): Promise<User> => {
+  return await genericCreateAccount(context, {
+    email,
+    username: email.split("@")[0],
+    image: "",
+    provider: "email",
+  });
+};
+
 export const userProjectTag = z.object({
   id: z.string(),
   label: z.string().min(1).max(100),

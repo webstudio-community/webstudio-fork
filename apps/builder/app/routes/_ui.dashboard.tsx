@@ -29,6 +29,7 @@ import { redirect } from "~/services/no-store-redirect";
 import { privateNoStoreResponseHeaders } from "~/services/cache-control.server";
 export { ErrorBoundary } from "~/shared/error/error-boundary";
 import { findAuthenticatedUser } from "~/services/auth.server";
+import { isAdminEmail } from "~/services/accounts-config.server";
 import { createContext } from "~/shared/context.server";
 import { isDowngradedForMember } from "~/dashboard/workspace/utils";
 import { loadWorkspacesForDashboard } from "~/dashboard/workspace/loader.server";
@@ -190,6 +191,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return json(
     {
       user,
+      isAdmin: isAdminEmail(user.email),
       projects,
       planFeatures,
       purchases,

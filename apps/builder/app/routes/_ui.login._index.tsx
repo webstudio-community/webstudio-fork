@@ -6,6 +6,11 @@ import {
 } from "@remix-run/server-runtime";
 import { useLoaderData, type MetaFunction } from "@remix-run/react";
 import { findAuthenticatedUser } from "~/services/auth.server";
+import {
+  isAccountsEnabled,
+  isSignupOpen,
+  smtpConfig,
+} from "~/services/accounts-config.server";
 import env from "~/env/env.server";
 import type { LoginProps } from "~/auth/index.client";
 import { parsePlansEnv } from "@webstudio-is/plans";
@@ -92,13 +97,20 @@ export const loader = async ({
 
   return json(
     {
-      isSecretLoginEnabled: env.DEV_LOGIN === "true",
+      isSecretLoginEnabled:
+        env.DEV_LOGIN === "true" &&
+        isAccountsEnabled === false &&
+        env.DEPLOYMENT_ENVIRONMENT !== "production",
       devPlanNames:
         env.DEV_LOGIN === "true" ? [...parsePlansEnv(env.PLANS).keys()] : [],
       isGithubEnabled: Boolean(env.GH_CLIENT_ID && env.GH_CLIENT_SECRET),
       isGoogleEnabled: Boolean(
         env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ),
+      isPasswordEnabled: isAccountsEnabled,
+      isSignupEnabled:
+        isAccountsEnabled && isSignupOpen && smtpConfig !== undefined,
+      isPasswordResetEnabled: isAccountsEnabled && smtpConfig !== undefined,
     },
     { headers }
   );

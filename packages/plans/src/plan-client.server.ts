@@ -79,6 +79,13 @@ export const clearProductCache = () => {
   productCachePromise = undefined;
 };
 
+let freeProductId: string | undefined;
+
+/** Use a Product row, when it exists, for users without any purchase. */
+export const setFreeProduct = (productId: string | undefined) => {
+  freeProductId = productId;
+};
+
 const fetchProducts = (
   postgrest: PostgrestContext
 ): Promise<Map<string, Product>> =>
@@ -108,6 +115,16 @@ const getProductCache = (
   });
   productCachePromise = promise;
   return promise;
+};
+
+const getFreePlanFeatures = async (
+  postgrest: PostgrestContext
+): Promise<PlanFeatures> => {
+  if (freeProductId === undefined) {
+    return defaultPlanFeatures;
+  }
+  const product = (await getProductCache(postgrest)).get(freeProductId);
+  return { ...defaultPlanFeatures, ...parseProductMeta(product?.meta ?? {}) };
 };
 
 export const getPlanInfo = async (
@@ -158,11 +175,13 @@ export const getPlanInfo = async (
     ),
   ];
 
+  const freePlanFeatures = await getFreePlanFeatures(postgrest);
+
   if (productIds.length === 0) {
     return new Map(
       userIds.map((userId) => [
         userId,
-        { planFeatures: defaultPlanFeatures, purchases: [] },
+        { planFeatures: freePlanFeatures, purchases: [] },
       ])
     );
   }
@@ -201,7 +220,10 @@ export const getPlanInfo = async (
       return [
         userId,
         {
-          planFeatures: mergeProductMetas(productMetas),
+          planFeatures:
+            productMetas.length === 0
+              ? freePlanFeatures
+              : mergeProductMetas(productMetas),
           purchases: buildPurchases(userProducts, productIdToName),
         },
       ];

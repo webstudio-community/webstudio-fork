@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { privateNoStoreResponseHeaders } from "./cache-control.server";
-import { redirect, setNoStoreToRedirect } from "./no-store-redirect";
+import {
+  redirect,
+  setNoStoreToRedirect,
+  setReloadToRedirect,
+} from "./no-store-redirect";
 
 describe("no-store redirects", () => {
   test("creates redirects with private no-store headers", () => {
@@ -34,5 +38,21 @@ describe("no-store redirects", () => {
       privateNoStoreResponseHeaders["Cache-Control"]
     );
     expect(result.headers.get("Vary")).toBe("Origin, Cookie");
+  });
+
+  test("asks the client to reload the document without losing headers", () => {
+    const result = setReloadToRedirect(
+      redirect("/dashboard", { headers: { "Set-Cookie": "session=value" } })
+    );
+
+    expect(result.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(result.headers.get("Location")).toBe("/dashboard");
+    expect(result.headers.get("Set-Cookie")).toBe("session=value");
+  });
+
+  test("leaves other responses unchanged", () => {
+    const response = new Response(null, { status: 403 });
+
+    expect(setReloadToRedirect(response)).toBe(response);
   });
 });

@@ -9,6 +9,27 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      AccountToken: {
+        Row: {
+          createdAt: string;
+          email: string;
+          expiresAt: string;
+          tokenHash: string;
+        };
+        Insert: {
+          createdAt?: string;
+          email: string;
+          expiresAt: string;
+          tokenHash: string;
+        };
+        Update: {
+          createdAt?: string;
+          email?: string;
+          expiresAt?: string;
+          tokenHash?: string;
+        };
+        Relationships: [];
+      };
       _prisma_migrations: {
         Row: {
           applied_steps_count: number;
@@ -821,6 +842,38 @@ export type Database = {
           username?: string | null;
         };
         Relationships: [];
+      };
+      UserAccount: {
+        Row: {
+          createdAt: string;
+          disabledAt: string | null;
+          passwordHash: string | null;
+          sessionsValidAfter: string | null;
+          userId: string;
+        };
+        Insert: {
+          createdAt?: string;
+          disabledAt?: string | null;
+          passwordHash?: string | null;
+          sessionsValidAfter?: string | null;
+          userId: string;
+        };
+        Update: {
+          createdAt?: string;
+          disabledAt?: string | null;
+          passwordHash?: string | null;
+          sessionsValidAfter?: string | null;
+          userId?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "UserAccount_userId_fkey";
+            columns: ["userId"];
+            isOneToOne: true;
+            referencedRelation: "User";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       Workspace: {
         Row: {

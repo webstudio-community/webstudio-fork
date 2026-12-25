@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Community fork of Webstudio for self-hosting. pnpm monorepo: `apps/builder`
-(Remix + Vite), `packages/`, `fixtures/`. Node 22, pnpm only.
+(Remix + Vite), `apps/publisher` (builds and serves published sites, see its
+CLAUDE.md), `packages/`, `fixtures/`. Node 22, pnpm only.
 
 ## Fork maintenance
 
@@ -56,7 +57,7 @@ Supabase image bootstraps `supabase_admin`).
 
 Start the builder with `DOCKER_DEV=true pnpm dev` (a shell variable, not read
 from `.env.development`), then open `https://localhost:5173` and log in with
-`AUTH_SECRET` (`1234`).
+`AUTH_SECRET` (`0000` in `apps/builder/.env`; needs `DEV_LOGIN=true` and no `ADMIN_EMAIL`).
 
 After an upstream sync, `pnpm install --no-frozen-lockfile` may be needed:
 upstream's lockfile lacks fork-only dependencies.
@@ -86,6 +87,17 @@ Enforced by oxlint: kebab-case files, named React imports, arrow functions,
   only); `vi.mock` misses pre-bundled deps there, use `vi.spyOn`.
 - `~` → `apps/builder/app/`. `__generated__/` is not linted.
 - Export condition `"webstudio"` splits builder code from site runtime.
+
+## Ponytail
+
+Load the `ponytail` skill at level `ultra` before writing code for a PR, routines
+included, and run `ponytail-review` on the diff before opening it. Without a user
+to answer, build the smallest version and put the push-back in the PR description.
+`shortcut:` comments are allowed on top of the comment rules below.
+
+The skills are copied from
+[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) v5.4.0
+(`c018488`), without its hooks: don't edit them here.
 
 ## Comments & commits
 

@@ -248,7 +248,7 @@ export const Dashboard = () => {
           }}
         >
           <Header variant="aside">
-            <ProfileMenu user={user} />
+            <ProfileMenu user={user} isAdmin={data.isAdmin} />
             <NotificationPopover
               renderTrigger={(props) => <IconButton color="ghost" {...props} />}
             />
