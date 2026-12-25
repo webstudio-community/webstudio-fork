@@ -67,6 +67,7 @@ import {
 } from "~/shared/sync/data-stores";
 import { setActiveSidebarPanel } from "../../shared/nano-states";
 import { Domains } from "./domains";
+import { CopyToClipboard } from "~/shared/copy-to-clipboard";
 import { CollapsibleDomainSection } from "./collapsible-domain-section";
 import {
   ActivityIcon,
@@ -508,6 +509,16 @@ const Publish = ({
     }
   }, [publisherHost, loadCapabilities]);
 
+  const needsFormEmailAccess = host === "coolify" && renderMode === "ssr";
+  const { load: loadFormEmailAccess, data: formEmailAccess } =
+    trpcClient.domain.formEmailAccess.useQuery();
+
+  useEffect(() => {
+    if (needsFormEmailAccess) {
+      loadFormEmailAccess({ projectId: project.id });
+    }
+  }, [needsFormEmailAccess, project.id, loadFormEmailAccess]);
+
   // e.g. SSR + Cloudflare
   useEffect(() => {
     if (
@@ -723,6 +734,25 @@ const Publish = ({
                         Host with Coolify
                       </Link>
                     </Text>
+                    {needsFormEmailAccess && formEmailAccess && (
+                      <Flex align="center" justify="between" gap="2">
+                        <Text color="subtle">
+                          To send form emails, add these environment variables
+                          to the Coolify app.
+                        </Text>
+                        <CopyToClipboard
+                          text={`FORM_EMAIL_URL=${formEmailAccess.url}\nFORM_EMAIL_TOKEN=${formEmailAccess.token}`}
+                          copyText="Copy environment variables"
+                        >
+                          <IconButton
+                            type="button"
+                            aria-label="Copy environment variables"
+                          >
+                            <CopyIcon />
+                          </IconButton>
+                        </CopyToClipboard>
+                      </Flex>
+                    )}
                   </Flex>
                 )}
               </Flex>

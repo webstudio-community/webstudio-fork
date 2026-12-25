@@ -1289,6 +1289,111 @@ describe("prebuild", () => {
     expect(nodeAdapter).not.toContain("EMAIL_SERVICE");
   });
 
+  describe("form emails of Docker sites", () => {
+    const emailRequest: ResourceRequest = {
+      name: "Email",
+      url: "",
+      method: "post",
+      searchParams: [],
+      headers: [],
+      control: "email",
+      email: {
+        recipientMode: "project",
+        recipients: [{ address: "owner@example.com" }],
+        subject: "Submission",
+        body: "Submitted fields",
+        includeAttachments: false,
+      },
+    };
+
+    const loadEmailSender = async () => {
+      await prebuild({
+        assets: false,
+        template: ["react-router", "react-router-docker"],
+      });
+      await expect(
+        readFile(
+          "app/__generated__/$resources.managed-form-fetch.server.ts",
+          "utf8"
+        )
+      ).resolves.toContain('from "../form-email.server"');
+      await symlink(join(originalCwd, "node_modules"), "node_modules", "dir");
+      const bundle = await build({
+        entryPoints: [join(tempDir, "app/form-email.server.ts")],
+        bundle: true,
+        format: "esm",
+        platform: "node",
+        conditions: ["webstudio"],
+        write: false,
+      });
+      const adapter = await import(
+        /* @vite-ignore */
+        `data:text/javascript;base64,${Buffer.from(
+          bundle.outputFiles[0].text
+        ).toString("base64")}`
+      );
+      return adapter.createManagedFormEmailSender({
+        context: undefined,
+        formData: new FormData(),
+        projectId: "project-id",
+      }) as NonNullable<EmailResourceLoadOptions["sendEmail"]>;
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      globalThis.fetch = originalFetch;
+    });
+
+    test(
+      "sends through the builder",
+      async () => {
+        vi.stubEnv("FORM_EMAIL_URL", "https://builder.example/rest/form-email");
+        vi.stubEnv("FORM_EMAIL_TOKEN", "site-token");
+        const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+          Response.json({
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            data: { id: "sent" },
+          })
+        );
+        const sendEmail = await loadEmailSender();
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        await expect(sendEmail(emailRequest, {})).resolves.toMatchObject({
+          ok: true,
+          data: { id: "sent" },
+        });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://builder.example/rest/form-email");
+        expect(init.headers).toMatchObject({
+          authorization: "Bearer site-token",
+          "x-webstudio-project-id": "project-id",
+        });
+        expect(JSON.parse(String(init.body))).toEqual({
+          to: [{ address: "owner@example.com" }],
+          subject: "Submission",
+          text: "Submitted fields",
+        });
+      },
+      slowPrebuildTestTimeout
+    );
+
+    test(
+      "reports a site without access to the builder",
+      async () => {
+        vi.stubEnv("FORM_EMAIL_URL", "");
+        vi.stubEnv("FORM_EMAIL_TOKEN", "");
+        const sendEmail = await loadEmailSender();
+        await expect(sendEmail(emailRequest, {})).resolves.toMatchObject({
+          ok: false,
+          status: 503,
+          data: { error: { code: "EMAIL_NOT_CONFIGURED" } },
+        });
+      },
+      slowPrebuildTestTimeout
+    );
+  });
+
   test.each(["saas", undefined] as const)(
     "allows sibling API hosts but blocks published site aliases on Cloudflare (%s)",
     async (destination) => {

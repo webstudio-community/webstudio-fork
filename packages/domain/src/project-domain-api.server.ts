@@ -567,6 +567,10 @@ export const publishProject = async (
       host,
       coolifyWebhookUrl,
       coolifyWebhookToken,
+      formEmail:
+        renderMode === "ssr"
+          ? context.deployment.getFormEmailAccess?.(project.id)
+          : undefined,
       logProjectName: `${project.title} - ${project.id}`,
     });
   } catch (error) {
