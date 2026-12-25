@@ -1177,8 +1177,12 @@ export const createManagedFormResourceFetch = ({ request, context, projectDomain
 };
 `
       : `${evaluationTransport === undefined ? "" : 'import { getDeniedResourceHostnames } from "@webstudio-is/sdk/protected-resource-fetch";\n'}import { createNodeProtectedResourceFetch } from "@webstudio-is/sdk/protected-resource-fetch-node";
-export const createManagedFormEmailSender = (_input: { context: unknown; formData: FormData; projectId: string }) => undefined;
-export const validateManagedFormEmail = (_request: unknown, _formData: FormData) => undefined;
+${
+  options.template.includes("react-router-docker")
+    ? 'export { createManagedFormEmailSender, validateManagedFormEmail } from "../form-email.server";'
+    : `export const createManagedFormEmailSender = (_input: { context: unknown; formData: FormData; projectId: string }) => undefined;
+export const validateManagedFormEmail = (_request: unknown, _formData: FormData) => undefined;`
+}
 export const createManagedFormResourceFetch = ({ request, context, projectDomain }: { request: Request; context: unknown; projectDomain?: string }) => {
   void context;
   ${
