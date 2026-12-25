@@ -12,6 +12,13 @@ import { builderAuthenticator } from "./builder-auth.server";
 import { staticEnv } from "~/env/env.static.server";
 import type { SessionData } from "./auth.server.utils";
 import { createContext } from "~/shared/context.server";
+import {
+  authorizeLogin,
+  completeLogin,
+  loginWithPassword,
+} from "./accounts.server";
+import { isAccountsEnabled } from "./accounts-config.server";
+import { isSessionActive } from "./session-status.server";
 
 const transformRefToAlias = (input: string) => {
   const rawAlias = input.endsWith(".staging") ? input.slice(0, -8) : input;
@@ -31,6 +38,15 @@ export const callbackOrigin =
       ? `https://${transformRefToAlias(staticEnv.GITHUB_REF_NAME ?? "main")}.${env.DEPLOYMENT_ENVIRONMENT}.webstudio.is`
       : `https://wstd.dev:${env.PORT || 5173}`;
 
+/** Links sent by email must not depend on the Host header of a request. */
+export const getPublicOrigin = () => {
+  const url = env.DEPLOYMENT_URL ?? callbackOrigin;
+  if (url === undefined) {
+    throw new Error("Set DEPLOYMENT_URL to create links.");
+  }
+  return new URL(url).origin;
+};
+
 const strategyCallback = async ({
   profile,
   request,
@@ -41,7 +57,20 @@ const strategyCallback = async ({
   const context = await createContext(request);
 
   try {
-    const user = await db.user.createOrLoginWithOAuth(context, profile);
+    const profileEmail = profile.emails?.[0]?.value;
+    if (
+      profileEmail === undefined ||
+      (profile.provider === "google" &&
+        (profile as GoogleProfile)._json.email_verified === false)
+    ) {
+      throw new Error("Your account has no verified email address.");
+    }
+    const email = await authorizeLogin(profileEmail, context);
+    const user = await db.user.createOrLoginWithOAuth(context, {
+      ...profile,
+      emails: [{ value: email }],
+    });
+    await completeLogin(user, context);
     return { userId: user.id, createdAt: Date.now() };
   } catch (error) {
     if (error instanceof Error) {
@@ -86,7 +115,28 @@ if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
   authenticator.use(google, "google");
 }
 
-if (env.DEV_LOGIN === "true") {
+if (isAccountsEnabled) {
+  authenticator.use(
+    new FormStrategy(async ({ form, request }) => {
+      const user = await loginWithPassword(
+        {
+          email: String(form.get("email") ?? ""),
+          password: String(form.get("password") ?? ""),
+        },
+        await createContext(request)
+      );
+      return { userId: user.id, createdAt: Date.now() };
+    }),
+    "password"
+  );
+}
+
+// The dev login opens any account with AUTH_SECRET.
+if (
+  env.DEV_LOGIN === "true" &&
+  isAccountsEnabled === false &&
+  env.DEPLOYMENT_ENVIRONMENT !== "production"
+) {
   authenticator.use(
     new FormStrategy(async ({ form, request }) => {
       const secretValue = form.get("secret");
@@ -135,10 +185,15 @@ if (env.DEV_LOGIN === "true") {
   );
 }
 
-export const findAuthenticatedUser = async (request: Request) => {
-  const user = isBuilder(request)
+export const getActiveSession = async (request: Request) => {
+  const session = isBuilder(request)
     ? await builderAuthenticator.isAuthenticated(request)
     : await authenticator.isAuthenticated(request);
+  return session !== null && (await isSessionActive(session)) ? session : null;
+};
+
+export const findAuthenticatedUser = async (request: Request) => {
+  const user = await getActiveSession(request);
 
   if (user == null) {
     return null;
