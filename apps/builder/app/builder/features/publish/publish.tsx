@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type SetStateAction,
@@ -57,12 +58,19 @@ import {
   runPublishDiagnostics,
   runPublishValidation,
   reportPublishValidationFailure,
+  getProjectDefaultRenderMode,
   getPublishAuditFindings,
 } from "./publish-validation";
 import { runPublishAfterBestEffortChecks } from "./publish-preflight";
 import { getPublishStatusDisplay } from "./publish-status";
 import { Content, ExportContent } from "./publish-ui";
-import type { PublishHost, RenderMode } from "./publish-target";
+import {
+  getRecordedPublishMode,
+  parsePublishHost,
+  parseRenderMode,
+  type PublishHost,
+  type RenderMode,
+} from "./publish-target";
 
 type PublishProps = {
   projectId: Project["id"];
@@ -145,25 +153,31 @@ const seedFromLegacyBuildMode = (
 // Lifted out of Publish so Domains can warn when a custom domain's DNS still
 // targets the host the project was last published to.
 export const usePublishTarget = (projectId: string) => {
-  const [renderMode, setRenderModeState] = useState<RenderMode>(() => {
-    const stored = localStorage.getItem(renderModeStorageKey(projectId));
-    if (stored === "ssg" || stored === "ssr") {
-      return stored;
-    }
-    return seedFromLegacyBuildMode(projectId)?.renderMode ?? "ssr";
-  });
-  const [host, setHostState] = useState<PublishHost>(() => {
-    const stored = localStorage.getItem(hostStorageKey(projectId));
-    if (
-      stored === "local" ||
-      stored === "cloudflare" ||
-      stored === "coolify" ||
-      stored === "ssh"
-    ) {
-      return stored;
-    }
-    return seedFromLegacyBuildMode(projectId)?.host ?? "local";
-  });
+  const project = useStore($project);
+  const publishDialog = useStore($publishDialog);
+  const [selectedRenderMode, setRenderModeState] = useState<RenderMode>();
+  const [selectedHost, setHostState] = useState<PublishHost>();
+  const recorded = getRecordedPublishMode(project);
+  const knownRenderMode =
+    selectedRenderMode ??
+    recorded.renderMode ??
+    parseRenderMode(localStorage.getItem(renderModeStorageKey(projectId))) ??
+    seedFromLegacyBuildMode(projectId)?.renderMode;
+  // Walks every page: refreshed when the dialog opens, not on every edit.
+  const defaultRenderMode = useMemo(
+    () =>
+      knownRenderMode === undefined && publishDialog !== "none"
+        ? getProjectDefaultRenderMode()
+        : "ssg",
+    [knownRenderMode, publishDialog]
+  );
+  const renderMode = knownRenderMode ?? defaultRenderMode;
+  const host =
+    selectedHost ??
+    recorded.host ??
+    parsePublishHost(localStorage.getItem(hostStorageKey(projectId))) ??
+    seedFromLegacyBuildMode(projectId)?.host ??
+    "local";
   const setRenderMode = (value: RenderMode) => {
     localStorage.setItem(renderModeStorageKey(projectId), value);
     setRenderModeState(value);

@@ -169,7 +169,7 @@ test("prints compact mcp tool summaries as json by default", () => {
         ({ name }) => name !== "validate-publish" && name !== "get-publish-log"
       )
     ).length
-  ).toBeLessThan(225_500);
+  ).toBeLessThan(226_000);
   const screenshotTool = expectedTools.find(
     ({ name }) => name === "screenshot"
   );

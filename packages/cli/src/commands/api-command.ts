@@ -1193,12 +1193,12 @@ export const publishCommandOptions = (yargs: CommonYargsArgv) =>
     .option("render-mode", {
       choices: ["ssg", "ssr"] as const,
       describe:
-        "Optional render mode of the self-hosted publish. Defaults to the publisher default (ssg)",
+        "Optional render mode of the self-hosted publish. Defaults to the previous publish, then to ssg unless a component needs a server",
     })
     .option("host", {
       choices: ["local", "cloudflare", "coolify", "ssh"] as const,
       describe:
-        "Optional self-hosting publish host. Defaults to the publisher default (local)",
+        "Optional self-hosting publish host. Defaults to the previous publish, then to local",
     });
 
 export const validatePublishCommandOptions = (yargs: CommonYargsArgv) =>

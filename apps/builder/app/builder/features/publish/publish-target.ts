@@ -1,3 +1,5 @@
+import type { Project } from "@webstudio-is/project";
+
 // Mirrors the publisher service and the `deployment` schema in @webstudio-is/sdk.
 
 export type RenderMode = "ssg" | "ssr";
@@ -25,6 +27,36 @@ export const publishHostDescriptions: Record<PublishHost, string> = {
   cloudflare: "Deploy to the Cloudflare edge",
   coolify: "Deploy as a Coolify application",
   ssh: "Copy static files to a remote server over SSH",
+};
+
+export const parseRenderMode = (
+  value: string | null | undefined
+): RenderMode | undefined =>
+  value === "ssg" || value === "ssr" ? value : undefined;
+
+export const parsePublishHost = (
+  value: string | null | undefined
+): PublishHost | undefined => publishHosts.find((host) => host === value);
+
+/** Mode of the live site; the staging domain only counts without one. */
+export const getRecordedPublishMode = (
+  project: Pick<Project, "latestBuildVirtual" | "domainsVirtual"> | undefined
+): { renderMode?: RenderMode; host?: PublishHost } => {
+  const builds = [
+    ...(project?.domainsVirtual ?? [])
+      .filter((domain) => domain.status === "ACTIVE" && domain.verified)
+      .map((domain) => domain.latestBuildVirtual),
+    project?.latestBuildVirtual,
+  ];
+  const build = builds.find(
+    (build) =>
+      build?.publishStatus === "PUBLISHED" &&
+      parseRenderMode(build.renderMode) !== undefined
+  );
+  return {
+    renderMode: parseRenderMode(build?.renderMode),
+    host: parsePublishHost(build?.host),
+  };
 };
 
 // Falls back to the pre-`targets` contract: local always, cloudflare for SSG.

@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as projectApi from "@webstudio-is/project/index.server";
 import {
   createProductionBuild,
+  loadDevBuildByProjectId,
   unpublishBuild,
 } from "@webstudio-is/project-build/server";
 import { parseDeployment } from "@webstudio-is/project-build/persistence";
@@ -11,6 +12,7 @@ import {
   publishedDeploymentDestination,
   templates as templateSchema,
   type Deployment,
+  type PublishedDeployment,
   type PublishTarget,
 } from "@webstudio-is/sdk";
 import {
@@ -20,7 +22,11 @@ import {
   type AppContext,
 } from "@webstudio-is/trpc-interface/index.server";
 import type { Database } from "@webstudio-is/postgrest/index.server";
-import { PrePublishAuditError } from "@webstudio-is/project-build/runtime";
+import {
+  getDefaultRenderMode,
+  type PrePublishAuditError,
+  type RenderMode,
+} from "@webstudio-is/project-build/runtime";
 import { db } from "./db";
 import { validateDomain } from "./db/validate";
 
@@ -210,6 +216,7 @@ export const listProjectPublishes = async (
           version: build.version,
           target: getPublishTarget(deployment),
           domains: deployment.domains,
+          ...getRecordedPublishMode(build.deployment, deployment),
           createdAt: build.createdAt,
         },
       ];
@@ -351,6 +358,130 @@ export const getProjectPublishLog = async (
   });
 };
 
+type PublishHost = NonNullable<PublishedDeployment["host"]>;
+type PublishMode = { renderMode: RenderMode; host: PublishHost };
+type PublishModeSource = "explicit" | "previous" | "default";
+
+export class AmbiguousPublishModeError extends Error {
+  constructor(field: keyof PublishMode, values: string[]) {
+    super(
+      `The custom domains of this project were last published with different ${field} values (${values.join(
+        ", "
+      )}). Pass ${field} explicitly.`
+    );
+    this.name = "AmbiguousPublishModeError";
+  }
+}
+
+// Records without any mode were published by the publisher default.
+const getRecordedPublishMode = (
+  serialized: string | null,
+  deployment: PublishedDeployment
+): PublishMode => {
+  const legacyBuildMode =
+    serialized === null ? undefined : JSON.parse(serialized).buildMode;
+  return {
+    renderMode:
+      deployment.renderMode ?? (legacyBuildMode === "ssr" ? "ssr" : "ssg"),
+    host:
+      deployment.host ??
+      (legacyBuildMode === "cloudflare" ? "cloudflare" : "local"),
+  };
+};
+
+const loadPreviousPublishModes = async (
+  project: LoadedProject,
+  domains: string[],
+  context: AppContext
+): Promise<PublishMode[]> => {
+  const result = await context.postgrest.client
+    .from("Build")
+    .select("deployment")
+    .eq("projectId", project.id)
+    .eq("publishStatus", "PUBLISHED")
+    .not("deployment", "is", null)
+    .order("createdAt", { ascending: false });
+  if (result.error) {
+    throw result.error;
+  }
+  const modeByDomain = new Map<string, PublishMode>();
+  for (const build of result.data) {
+    const deployment = parseDeployment(build.deployment);
+    if (deployment === undefined || deployment.destination === "static") {
+      continue;
+    }
+    const mode = getRecordedPublishMode(build.deployment, deployment);
+    for (const domain of deployment.domains) {
+      if (modeByDomain.has(domain) === false) {
+        modeByDomain.set(domain, mode);
+      }
+    }
+  }
+
+  // The live site decides; the staging domain only counts without one.
+  const requested = domains.filter((domain) => domain !== project.domain);
+  const live =
+    requested.length > 0
+      ? requested
+      : getDefaultPublishDomains(project, "production").filter(
+          (domain) => domain !== project.domain
+        );
+  const liveModes = live.flatMap((domain) => modeByDomain.get(domain) ?? []);
+  if (liveModes.length > 0) {
+    return liveModes;
+  }
+  const stagingMode = modeByDomain.get(project.domain);
+  return stagingMode === undefined ? [] : [stagingMode];
+};
+
+const getSharedValue = <Field extends keyof PublishMode>(
+  modes: PublishMode[],
+  field: Field
+): PublishMode[Field] | undefined => {
+  const values = Array.from(new Set(modes.map((mode) => mode[field])));
+  if (values.length > 1) {
+    throw new AmbiguousPublishModeError(field, values);
+  }
+  return values[0];
+};
+
+const resolvePublishMode = async (
+  {
+    project,
+    domains,
+    renderMode,
+    host,
+  }: {
+    project: LoadedProject;
+    domains: string[];
+    renderMode?: RenderMode;
+    host?: PublishHost;
+  },
+  context: AppContext
+): Promise<PublishMode & { source: PublishModeSource }> => {
+  if (renderMode !== undefined && host !== undefined) {
+    return { renderMode, host, source: "explicit" };
+  }
+  const previous = await loadPreviousPublishModes(project, domains, context);
+  if (previous.length > 0) {
+    return {
+      renderMode: renderMode ?? getSharedValue(previous, "renderMode")!,
+      host: host ?? getSharedValue(previous, "host")!,
+      source: "previous",
+    };
+  }
+  if (renderMode === undefined) {
+    const build = await loadDevBuildByProjectId(context, project.id);
+    renderMode = getDefaultRenderMode({
+      pages: build.pages,
+      instances: new Map(build.instances.map((item) => [item.id, item])),
+      props: new Map(build.props.map((item) => [item.id, item])),
+      resources: new Map(build.resources.map((item) => [item.id, item])),
+    });
+  }
+  return { renderMode, host: host ?? "local", source: "default" };
+};
+
 const createPublishedDeployment = ({
   project,
   domains,
@@ -380,15 +511,14 @@ export const publishProject = async (
     project,
     domains,
     target,
-    renderMode,
-    host,
     coolifyWebhookUrl,
     coolifyWebhookToken,
+    ...requestedMode
   }: {
     project: LoadedProject;
     domains: string[];
     target: PublishTarget;
-    /** Self-hosting publish target, forwarded to the publisher. */
+    /** Self-hosting publish mode. Omitted fields reuse the previous publish. */
     renderMode?: "ssg" | "ssr";
     host?: "local" | "cloudflare" | "coolify" | "ssh";
     /** Forwarded, not stored. */
@@ -397,6 +527,13 @@ export const publishProject = async (
   },
   context: AppContext
 ) => {
+  const { renderMode, host, source } = await resolvePublishMode(
+    { project, domains, ...requestedMode },
+    context
+  );
+  console.info(
+    `Publishing ${project.domain} as ${renderMode}:${host} (${source})`
+  );
   const build = await createProductionBuild(
     {
       projectId: project.id,
@@ -450,6 +587,9 @@ export const publishProject = async (
     project,
     logHandle: result.success ? result.logHandle : undefined,
     findings,
+    renderMode,
+    host,
+    modeSource: source,
     deploymentNotImplemented,
   };
 };

@@ -497,7 +497,7 @@ const Publish = ({
   const isPublishInProgress = isPublishing || hasPendingState;
   const publisherHost = useStore($publisherHost);
   const [advancedOpen, setAdvancedOpen] = useAdvancedPublishOpen(
-    renderMode !== "ssr" || host !== "local"
+    renderMode !== "ssg" || host !== "local"
   );
   const { load: loadCapabilities, data: capabilities } =
     trpcClient.domain.publisherCapabilities.useQuery();
@@ -511,6 +511,7 @@ const Publish = ({
   // e.g. SSR + Cloudflare
   useEffect(() => {
     if (
+      capabilities !== undefined &&
       host !== "local" &&
       isPublishTargetAvailable(capabilities, renderMode, host) === false
     ) {
