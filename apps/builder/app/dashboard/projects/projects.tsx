@@ -23,6 +23,7 @@ import { setIsSubsetOf } from "~/shared/shim";
 import { useStore } from "@nanostores/react";
 import type { User } from "~/shared/db/user.server";
 import { $permissions } from "~/shared/nano-states";
+import { dashboardPath } from "~/shared/router-utils";
 import { Tag } from "./tags";
 import {
   SortSelect,
@@ -149,10 +150,7 @@ export const Projects = (props: ProjectsProps) => {
             </ToggleGroupButton>
           </ToggleGroup>
           <SortSelect value={sortState} onValueChange={handleSortChange} />
-          <LinkButton
-            href="https://webstudio.is/marketplace/templates/"
-            target="_blank"
-          >
+          <LinkButton href={dashboardPath("templates")}>
             Use template
           </LinkButton>
           {permissions.canCreateProject && (

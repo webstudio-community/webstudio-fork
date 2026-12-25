@@ -42,12 +42,14 @@ export const About = ({ item }: { item?: MarketplaceOverviewItem }) => {
               </Link>
             </Flex>
           )}
-          <Flex gap="1">
-            <Text css={{ flexShrink: 0 }}>Email:</Text>
-            <Link href={`mailto:${item.email}`} css={truncate()}>
-              {item.email}
-            </Link>
-          </Flex>
+          {item.email && (
+            <Flex gap="1">
+              <Text css={{ flexShrink: 0 }}>Email:</Text>
+              <Link href={`mailto:${item.email}`} css={truncate()}>
+                {item.email}
+              </Link>
+            </Flex>
+          )}
           {item.issues && (
             <Flex gap="1">
               <Text css={{ flexShrink: 0 }}>Issues tracker:</Text>
@@ -65,7 +67,9 @@ export const About = ({ item }: { item?: MarketplaceOverviewItem }) => {
           content={
             hasAuthToken
               ? undefined
-              : 'The project does not have a shared link with "View" permission.'
+              : item.sourceOrigin !== undefined
+                ? `Shared by ${item.sourceOrigin}`
+                : 'The project does not have a shared link with "View" permission.'
           }
         >
           <LinkButton

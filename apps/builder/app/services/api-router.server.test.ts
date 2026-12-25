@@ -44,6 +44,7 @@ import { assertPublishDomains } from "./publish-validation.server";
 import * as assetQueryPreview from "./asset-query-preview.server";
 import * as formSimulation from "./simulate-form.server";
 import * as db from "~/shared/db";
+import * as marketplaceListing from "~/shared/marketplace/listing.server";
 import {
   getApiRouterProcedures,
   getProcedureInputSchemaMetadata,
@@ -377,7 +378,7 @@ describe("api router build operation adapters", () => {
     );
   });
 
-  test("submits only configured marketplace products for review", async () => {
+  test("submits only configured marketplace products to the marketplace of the instance", async () => {
     vi.spyOn(authDb, "getTokenInfo").mockResolvedValue(createToken());
     vi.spyOn(authorizeProject, "hasProjectPermit").mockResolvedValue(true);
     const loadBuild = vi
@@ -395,9 +396,13 @@ describe("api router build operation adapters", () => {
           description: "Reusable template project for Acme landing pages.",
         },
       } as never);
-    const setApprovalStatus = vi
-      .spyOn(projectApi, "setMarketplaceApprovalStatus")
-      .mockResolvedValue({ marketplaceApprovalStatus: "PENDING" } as never);
+    const setListing = vi
+      .spyOn(marketplaceListing, "setListing")
+      .mockResolvedValue({
+        sharing: "instance",
+        visibility: "instance",
+        publicStatus: undefined,
+      });
     const caller = createCaller(createContext(true));
 
     await expect(
@@ -406,19 +411,19 @@ describe("api router build operation adapters", () => {
         acknowledgePublicSubmission: true,
       })
     ).rejects.toThrow("Complete the marketplace product metadata");
-    expect(setApprovalStatus).not.toHaveBeenCalled();
+    expect(setListing).not.toHaveBeenCalled();
 
     await expect(
       caller.projects.submitMarketplaceProduct({
         projectId: "project-1",
         acknowledgePublicSubmission: true,
       })
-    ).resolves.toEqual({ marketplaceApprovalStatus: "PENDING" });
+    ).resolves.toEqual({ marketplaceApprovalStatus: "APPROVED" });
     expect(loadBuild).toHaveBeenCalledTimes(2);
-    expect(setApprovalStatus).toHaveBeenCalledWith(
+    expect(setListing).toHaveBeenCalledWith(
       {
         projectId: "project-1",
-        marketplaceApprovalStatus: "PENDING",
+        visibility: "instance",
       },
       expect.anything()
     );

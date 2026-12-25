@@ -17,7 +17,7 @@ import {
 } from "@webstudio-is/asset-uploader/server";
 import { mapBounded } from "@webstudio-is/content-engine/compiler";
 import { createAssetClient } from "~/shared/asset-client";
-import { isAdminEmail } from "./accounts-config.server";
+import { isInstanceAdmin } from "./instance-admin.server";
 
 const scopeInput = z.discriminatedUnion("type", [
   z.object({ type: z.literal("project"), projectId: z.string() }),
@@ -30,21 +30,6 @@ const assetInput = z.object({
   projectId: z.string(),
   assetId: z.string(),
 });
-
-export const isInstanceAdmin = async (ctx: AppContext) => {
-  if (ctx.authorization.type !== "user") {
-    return false;
-  }
-  const user = await ctx.postgrest.client
-    .from("User")
-    .select("email")
-    .eq("id", ctx.authorization.userId)
-    .maybeSingle();
-  if (user.error) {
-    throw user.error;
-  }
-  return isAdminEmail(user.data?.email);
-};
 
 const authorizeScope = async (
   scope: z.infer<typeof scopeInput>,

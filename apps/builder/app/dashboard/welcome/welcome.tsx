@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react";
 import { Main } from "../shared/layout";
 import { CreateProject } from "../projects/project-dialogs";
 import { $permissions } from "~/shared/nano-states";
+import { dashboardPath } from "~/shared/router-utils";
 
 export const Welcome = ({
   currentWorkspaceId,
@@ -24,10 +25,7 @@ export const Welcome = ({
         </Text>
 
         <Flex align="center" gap="3">
-          <LinkButton
-            href="https://webstudio.is/marketplace/templates/"
-            target="_blank"
-          >
+          <LinkButton href={dashboardPath("templates")}>
             Start from a template
           </LinkButton>
           {permissions.canCreateProject && (

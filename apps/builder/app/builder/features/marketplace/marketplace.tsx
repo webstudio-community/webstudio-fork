@@ -1,76 +1,96 @@
-import { SpinnerIcon } from "@webstudio-is/icons";
 import {
-  Flex,
+  PanelContent,
   PanelTitle,
   rawTheme,
   Separator,
   FloatingPanel,
 } from "@webstudio-is/design-system";
+import { useRef, useState } from "react";
+import type { PageTransferData } from "@webstudio-is/project-build/transfer";
+import { CollapsibleSection } from "~/builder/shared/collapsible-section";
+import { builderApi } from "~/shared/builder-api";
+import { SourcesForm } from "~/shared/marketplace/sources-form";
+import {
+  getItemKey,
+  type MarketplaceOverviewItem,
+} from "~/shared/marketplace/types";
+import {
+  getErrorMessage,
+  loadTemplatePages,
+  useMarketplace,
+} from "~/shared/marketplace/use-marketplace";
 import { Overview } from "./overview";
 import { Templates } from "./templates";
-import { useEffect, useState } from "react";
-import { toWebstudioData } from "./utils";
-import type { MarketplaceOverviewItem } from "~/shared/marketplace/types";
-import type { Project } from "@webstudio-is/project";
 import { About } from "./about";
-import { trpcClient } from "~/shared/trpc/trpc-client";
 
 export const MarketplacePanel = (_props: { onClose: () => void }) => {
-  const [activeOverviewItem, setAciveOverviewItem] =
-    useState<MarketplaceOverviewItem>();
-  const [openAbout, setOpenAbout] = useState<Project["id"]>();
+  const { groups, sources, canAdd, reload } = useMarketplace();
+  const [activeItem, setActiveItem] = useState<string>();
+  const [template, setTemplate] = useState<{
+    item: MarketplaceOverviewItem;
+    pages: PageTransferData[];
+  }>();
+  const [openAbout, setOpenAbout] = useState<string>();
+  const requestedItem = useRef<string | undefined>(undefined);
 
-  const {
-    load: getItems,
-    data: items,
-    state: itemsLoadingState,
-  } = trpcClient.marketplace.getItems.useQuery();
+  const openAboutItem = groups
+    .flatMap(({ items = [] }) => items)
+    .find((item) => getItemKey(item) === openAbout);
 
-  const { load: getBuildData, data: buildData } =
-    trpcClient.marketplace.getBuildData.useQuery();
-
-  useEffect(() => {
-    getItems();
-  }, [getItems]);
-
-  const openAboutItem = items?.find((item) => item.projectId === openAbout);
-  const showTemplates =
-    activeOverviewItem && buildData?.projectId === activeOverviewItem.projectId;
+  const openTemplate = async (item: MarketplaceOverviewItem) => {
+    const key = getItemKey(item);
+    requestedItem.current = key;
+    setActiveItem(key);
+    try {
+      const pages = await loadTemplatePages(item);
+      if (requestedItem.current === key) {
+        setTemplate({ item, pages });
+      }
+    } catch (error) {
+      builderApi.toast.error(getErrorMessage(error));
+    } finally {
+      if (requestedItem.current === key) {
+        setActiveItem(undefined);
+      }
+    }
+  };
 
   return (
     <div data-floating-panel-container>
       <PanelTitle>Marketplace</PanelTitle>
       <Separator />
       <Overview
-        items={items}
-        activeProjectId={activeOverviewItem?.projectId}
-        onSelect={(activeOverviewItem) => {
-          setAciveOverviewItem(activeOverviewItem);
-          getBuildData({ projectId: activeOverviewItem.projectId });
-        }}
+        groups={groups}
+        activeItem={activeItem}
+        onSelect={(item) => void openTemplate(item)}
         openAbout={openAbout}
         onOpenAbout={setOpenAbout}
-        hidden={showTemplates}
-      />
+        hidden={template !== undefined}
+      >
+        {(canAdd || sources.length > 0) && (
+          <CollapsibleSection label="Followed instances" fullWidth>
+            <PanelContent>
+              <SourcesForm
+                sources={sources}
+                canAdd={canAdd}
+                isShared={false}
+                onChange={reload}
+              />
+            </PanelContent>
+          </CollapsibleSection>
+        )}
+      </Overview>
 
-      {showTemplates && (
+      {template !== undefined && (
         <Templates
-          projectId={activeOverviewItem.projectId}
-          name={activeOverviewItem.name}
-          authorizationToken={activeOverviewItem.authorizationToken}
-          productCategory={activeOverviewItem.category}
-          data={toWebstudioData(buildData)}
+          item={template.item}
+          pages={template.pages}
           onOpenChange={(isOpen: boolean) => {
             if (isOpen === false) {
-              setAciveOverviewItem(undefined);
+              setTemplate(undefined);
             }
           }}
         />
-      )}
-      {itemsLoadingState !== "idle" && (
-        <Flex justify="center" css={{ mt: "20%" }}>
-          <SpinnerIcon size={rawTheme.spacing[15]} />
-        </Flex>
       )}
       {openAboutItem !== undefined && (
         <FloatingPanel
