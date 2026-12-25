@@ -40,8 +40,13 @@ export const callbackOrigin =
       : `https://wstd.dev:${env.PORT || 5173}`;
 
 /** Links sent by email must not depend on the Host header of a request. */
-export const publicOrigin = new URL(env.DEPLOYMENT_URL ?? callbackOrigin)
-  .origin;
+export const getPublicOrigin = () => {
+  const url = env.DEPLOYMENT_URL ?? callbackOrigin;
+  if (url === undefined) {
+    throw new Error("Set DEPLOYMENT_URL to create links.");
+  }
+  return new URL(url).origin;
+};
 
 const strategyCallback = async ({
   profile,

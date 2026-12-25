@@ -3,6 +3,7 @@ import {
   json,
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
+  type TypedResponse,
 } from "@remix-run/server-runtime";
 import { useActionData, useLoaderData } from "@remix-run/react";
 import { z } from "zod";
@@ -20,7 +21,7 @@ import {
   isSignupOpen,
   smtpConfig,
 } from "~/services/accounts-config.server";
-import { findAuthenticatedUser, publicOrigin } from "~/services/auth.server";
+import { findAuthenticatedUser, getPublicOrigin } from "~/services/auth.server";
 import { privateNoStoreResponseHeaders } from "~/services/cache-control.server";
 import { allowedDestinations } from "~/services/destinations.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
@@ -77,21 +78,31 @@ const input = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("save-plan"), planId: z.string() }),
 ]);
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+type ActionData = { error?: string; result?: AdminResult };
+
+export const action = async ({
+  request,
+}: ActionFunctionArgs): Promise<TypedResponse<ActionData>> => {
   const context = await requireAdmin(request);
   const formData = await request.formData();
   const parsed = input.safeParse(Object.fromEntries(formData));
   if (parsed.success === false) {
-    return json({ error: "The form is incomplete.", result: undefined });
+    return json({ error: "The form is incomplete." });
   }
   const { data } = parsed;
 
   const run = async (): Promise<AdminResult> => {
     switch (data.intent) {
       case "invite":
-        return await inviteUser({ ...data, origin: publicOrigin }, context);
+        return await inviteUser(
+          { ...data, origin: getPublicOrigin() },
+          context
+        );
       case "send-link":
-        return await resendLink({ ...data, origin: publicOrigin }, context);
+        return await resendLink(
+          { ...data, origin: getPublicOrigin() },
+          context
+        );
       case "change-plan":
         return await changeUserPlan(data, context);
       case "disable":
@@ -106,12 +117,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   };
 
   try {
-    return json({ error: undefined, result: await run() });
+    return json({ result: await run() });
   } catch (error) {
     console.error(error);
     return json({
       error: error instanceof Error ? error.message : "Unknown error",
-      result: undefined,
     });
   }
 };

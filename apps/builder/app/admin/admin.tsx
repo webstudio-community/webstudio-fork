@@ -208,7 +208,7 @@ export const Admin = ({
               readOnly
               aria-label="Password link"
               value={result.link}
-              onFocus={(event) => event.target.select()}
+              onFocus={(event) => (event.target as HTMLInputElement).select()}
             />
           )}
         </Flex>

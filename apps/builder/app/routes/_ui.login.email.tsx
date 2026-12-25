@@ -4,6 +4,7 @@ import {
   type ActionFunctionArgs,
   type LinksFunction,
   type LoaderFunctionArgs,
+  type TypedResponse,
 } from "@remix-run/server-runtime";
 import { useActionData, useLoaderData } from "@remix-run/react";
 import { z } from "zod";
@@ -14,7 +15,7 @@ import {
   isSignupOpen,
   smtpConfig,
 } from "~/services/accounts-config.server";
-import { publicOrigin } from "~/services/auth.server";
+import { getPublicOrigin } from "~/services/auth.server";
 import { privateNoStoreResponseHeaders } from "~/services/cache-control.server";
 import { allowedDestinations } from "~/services/destinations.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
@@ -57,7 +58,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   });
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({
+  request,
+}: ActionFunctionArgs): Promise<
+  TypedResponse<{ isSent: boolean; error?: string }>
+> => {
   assertAvailable(request);
   preventCrossOriginCookie(request);
   const formData = await request.formData();
@@ -68,12 +73,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const context = await createContext(request);
   // Not awaited: the response time would reveal whether an email is sent.
   requestPasswordLink(
-    { email: email.data, origin: publicOrigin },
+    { email: email.data, origin: getPublicOrigin() },
     context
   ).catch((error) => {
     console.error("Failed to send the account email", error);
   });
-  return json({ isSent: true, error: undefined });
+  return json({ isSent: true });
 };
 
 const PasswordLinkRequest = lazy(async () => {
