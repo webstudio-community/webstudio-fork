@@ -11,7 +11,9 @@ CLAUDE.md), `packages/`, `fixtures/`. Node 22, pnpm only.
 - `release` = the last tested `develop` commit, published as `builder:latest`;
   `develop` is published as `builder:develop`. Never commit to `release`: run
   `promote-release.yml`, which moves it to a green `develop` commit (`develop` is
-  rebased, so a merge would diverge). Create GitHub releases from `release`.
+  rebased, so a merge would diverge). An upstream sync runs it by itself, unless
+  `develop` had changes that were not released yet. Create GitHub releases from
+  `release`.
 - PRs are squash-merged into `develop`, each with a `Patch: <title>` line in its
   description. The regroup routine later folds them into their patch.
 - Regroup and sync conflicts are automated: `sync-upstream.yml` fires the
