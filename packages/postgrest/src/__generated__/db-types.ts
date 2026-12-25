@@ -671,6 +671,68 @@ export type Database = {
           },
         ];
       };
+      MarketplacePublicListing: {
+        Row: {
+          createdAt: string;
+          projectId: string;
+          status: Database["public"]["Enums"]["MarketplaceApprovalStatus"];
+        };
+        Insert: {
+          createdAt?: string;
+          projectId: string;
+          status?: Database["public"]["Enums"]["MarketplaceApprovalStatus"];
+        };
+        Update: {
+          createdAt?: string;
+          projectId?: string;
+          status?: Database["public"]["Enums"]["MarketplaceApprovalStatus"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "MarketplacePublicListing_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: true;
+            referencedRelation: "DashboardProject";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "MarketplacePublicListing_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: true;
+            referencedRelation: "Project";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      MarketplaceSource: {
+        Row: {
+          createdAt: string;
+          id: string;
+          origin: string;
+          userId: string | null;
+        };
+        Insert: {
+          createdAt?: string;
+          id?: string;
+          origin: string;
+          userId?: string | null;
+        };
+        Update: {
+          createdAt?: string;
+          id?: string;
+          origin?: string;
+          userId?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "MarketplaceSource_userId_fkey";
+            columns: ["userId"];
+            isOneToOne: false;
+            referencedRelation: "User";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       Notification: {
         Row: {
           createdAt: string;

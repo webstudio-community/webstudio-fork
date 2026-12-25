@@ -383,7 +383,7 @@ const getPageCopyData = (
   );
 };
 
-const remapPageTransferAssets = (
+export const remapPageTransferAssets = (
   item: PageTransferItem,
   fragments: Map<WebstudioFragment, WebstudioFragment>,
   assetIds: Map<string, string>

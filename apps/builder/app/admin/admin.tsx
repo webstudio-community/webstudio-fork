@@ -14,6 +14,7 @@ import type {
   AdminUser,
 } from "~/services/admin.server";
 import { dashboardPath } from "~/shared/router-utils";
+import { MarketplaceReview } from "./marketplace-review";
 import { AssetTrash } from "~/shared/trash/asset-trash";
 import { ProjectTrash } from "~/shared/trash/project-trash";
 
@@ -266,6 +267,13 @@ export const Admin = ({
           <PlanForm key={plan.id} plan={plan} isBusy={isBusy} />
         ))}
       </Flex>
+
+      <Text variant="titles" as="h2">
+        Marketplace
+      </Text>
+      <Box css={{ maxWidth: 960 }}>
+        <MarketplaceReview />
+      </Box>
 
       <Text variant="titles" as="h2">
         Deleted projects

@@ -9,6 +9,10 @@ describe("getView", () => {
     expect(getView("/dashboard/search", false, false)).toBe("search");
   });
 
+  test("returns 'templates' even without projects", () => {
+    expect(getView("/dashboard/templates", false, false)).toBe("templates");
+  });
+
   test("returns 'welcome' when no projects and workspace not suspended", () => {
     expect(getView("/dashboard", false, false)).toBe("welcome");
   });

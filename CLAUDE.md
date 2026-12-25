@@ -120,4 +120,5 @@ Match upstream Webstudio: comments are rare (<1 % of lines).
 - Commits: `type(scope): summary`, imperative, lowercase, ≤ 72 chars, English,
   one `(#n)` at most. Body: why, in short prose.
 - PRs: problem, cause, fix in 1–2 paragraphs; a `- [x]` checklist of the checks
-  actually run; `Patch: <title>`; `Closes #n` / `Ref #n` last.
+  actually run; `Patch: <title>`; `Closes` / `Ref`
+  `webstudio-community/webstudio-self-host#n` last (issues live there).

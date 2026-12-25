@@ -95,6 +95,17 @@ const environment = z.object({
     z.enum(["on", "dry-run", "off"]).default("on")
   ),
 
+  // The widest audience a project can be listed for
+  MARKETPLACE_SHARING: z.preprocess(
+    emptyAsUndefined,
+    z.enum(["off", "instance", "public"]).default("instance")
+  ),
+  // off: only the admin chooses which instances are followed
+  MARKETPLACE_USER_SOURCES: z.preprocess(
+    emptyAsUndefined,
+    z.enum(["on", "off"]).default("on")
+  ),
+
   PUBLISHER_HOST: z.string().default("wstd.work"),
 
   STAGING_USERNAME: z.string().default("admin"),
@@ -172,6 +183,8 @@ const rawEnv = {
   ENTRI_SECRET: process.env.ENTRI_SECRET,
   BACKUP_RETENTION: process.env.BACKUP_RETENTION,
   ASSET_TRASH_CLEANUP: process.env.ASSET_TRASH_CLEANUP,
+  MARKETPLACE_SHARING: process.env.MARKETPLACE_SHARING,
+  MARKETPLACE_USER_SOURCES: process.env.MARKETPLACE_USER_SOURCES,
   PUBLISHER_HOST: process.env.PUBLISHER_HOST,
   STAGING_USERNAME: process.env.STAGING_USERNAME,
   STAGING_PASSWORD: process.env.STAGING_PASSWORD,

@@ -1642,7 +1642,7 @@ export const getMarketplaceProduct = projectQueryInput<AuthProjectParams>(
 
 export const submitMarketplaceProduct = projectMutationInput<
   AuthProjectParams & { acknowledgePublicSubmission: true },
-  { marketplaceApprovalStatus: "PENDING" }
+  { marketplaceApprovalStatus: "PENDING" | "APPROVED" }
 >("submit-marketplace-product");
 
 export const setRedirects = runtimeProjectMutation("set-redirects");

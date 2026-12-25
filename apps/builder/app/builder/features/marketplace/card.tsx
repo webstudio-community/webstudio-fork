@@ -72,8 +72,14 @@ const Thumbnail = ({ image, state, alt }: ThumbnailProps) => {
           <Text variant="brandSectionTitle">{alt}</Text>
         </Flex>
       ) : typeof image === "string" ? (
-        // Its a URL.
-        <img src={image} className={imageStyle({ hasAsset: true })} />
+        // Instances only serve images to visitors of other sites without a referrer.
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className={imageStyle({ hasAsset: true })}
+        />
       ) : (
         <img
           className={imageStyle({ hasAsset: true })}

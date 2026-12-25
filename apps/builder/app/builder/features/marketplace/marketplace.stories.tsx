@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { createDefaultPages } from "@webstudio-is/project-build";
 import type { WebstudioData } from "@webstudio-is/sdk";
-import type { MarketplaceOverviewItem } from "~/shared/marketplace/types";
+import { createTemplatePages } from "~/shared/marketplace/template";
+import {
+  getItemKey,
+  type MarketplaceOverviewItem,
+} from "~/shared/marketplace/types";
 import { Overview } from "./overview";
 import { Templates } from "./templates";
 export default { title: "Builder/Marketplace/Gallery", component: Overview };
@@ -35,19 +39,26 @@ const GalleryStory = ({
   empty?: boolean;
 }) => {
   const [active, setActive] = useState<string | undefined>(
-    loading ? "section" : undefined
+    loading ? ":section" : undefined
   );
   const [about, setAbout] = useState<string | undefined>(
-    selected ? "section" : undefined
+    selected ? ":section" : undefined
   );
   return (
     <div style={{ width: 320, height: 700 }}>
       <Overview
-        items={empty ? [] : items}
-        activeProjectId={active}
+        groups={[
+          { items: empty ? [] : items },
+          { origin: "https://webstudio.example.com" },
+          {
+            origin: "https://offline.example.com",
+            error: "Not reachable, or it does not share a marketplace.",
+          },
+        ]}
+        activeItem={active}
         openAbout={about}
         onOpenAbout={setAbout}
-        onSelect={(item) => setActive(item.projectId)}
+        onSelect={(item) => setActive(getItemKey(item))}
       />
     </div>
   );
@@ -78,11 +89,11 @@ const data: WebstudioData = {
 const TemplatesStory = ({ authorized = false }: { authorized?: boolean }) => (
   <div style={{ width: 320, height: 700 }}>
     <Templates
-      name="Sections"
-      projectId="example-project"
-      productCategory="sectionTemplates"
-      authorizationToken={authorized ? "storybook-example" : undefined}
-      data={data}
+      item={{
+        ...items[0],
+        authorizationToken: authorized ? "storybook-example" : undefined,
+      }}
+      pages={createTemplatePages(data)}
       onOpenChange={() => {}}
     />
   </div>

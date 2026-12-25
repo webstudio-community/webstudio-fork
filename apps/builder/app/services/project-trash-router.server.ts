@@ -8,7 +8,7 @@ import {
   type AppContext,
 } from "@webstudio-is/trpc-interface/index.server";
 import { createAssetClient } from "~/shared/asset-client";
-import { isInstanceAdmin } from "./asset-trash-router.server";
+import { isInstanceAdmin } from "./instance-admin.server";
 import {
   deleteProjectForever,
   loadDeletedProjects,

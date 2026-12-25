@@ -81,7 +81,7 @@ export const Welcome: StoryFn<typeof Dashboard> = () => {
       <DashboardSetup data={{ ...data, projects: [] }} />
       <Dashboard />
     </>,
-    "/dashboard/templates"
+    "/dashboard"
   );
   return (
     <StorySection title="Welcome">
