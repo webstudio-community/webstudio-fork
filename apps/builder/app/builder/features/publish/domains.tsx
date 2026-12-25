@@ -92,7 +92,7 @@ const shouldRefreshStatusOnOpen = ({
   return true;
 };
 
-// Mirrors toCfProjectName in webstudio-publisher's server.mjs.
+// Mirrors toCfProjectName in apps/publisher/server.mjs.
 const toCfProjectName = (domain: string) =>
   domain
     .toLowerCase()
