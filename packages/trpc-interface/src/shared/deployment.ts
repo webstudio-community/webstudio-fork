@@ -92,7 +92,10 @@ export const deploymentRouter = router({
       try {
         const response = await fetch(`${publisherUrl}/publish`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${process.env.TRPC_SERVER_API_TOKEN ?? ""}`,
+          },
           body: JSON.stringify({
             buildId: input.buildId,
             builderOrigin: input.builderOrigin,
@@ -154,7 +157,10 @@ export const deploymentRouter = router({
       try {
         const response = await fetch(`${publisherUrl}/unpublish`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${process.env.TRPC_SERVER_API_TOKEN ?? ""}`,
+          },
           body: JSON.stringify({ domain: input.domain }),
         });
 
