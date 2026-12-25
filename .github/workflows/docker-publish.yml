@@ -1,12 +1,12 @@
 name: Docker — Build & Publish
 
 on:
-  # Runs after verify-standalone-deps.yml passes on develop. workflow_run, rather
-  # than push or a needs: job, keeps the image from building before that check.
+  # Runs after verify-standalone-deps.yml passes on develop or release. workflow_run,
+  # rather than push or a needs: job, keeps the image from building before that check.
   workflow_run:
     workflows: ["Verify standalone deploy"]
     types: [completed]
-    branches: [develop]
+    branches: [develop, release]
   pull_request:
     types: [opened, synchronize, reopened]
   release:
@@ -16,14 +16,18 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   REGISTRY_IMAGE: ghcr.io/${{ github.repository_owner }}/builder
+  # On workflow_run, github.ref is always the default branch.
+  SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch || github.head_ref || github.ref_name }}
+  # PRs from external forks get a read-only token: build the image, don't push it.
+  CAN_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
   # One native runner per platform (QEMU arm64 pnpm install hangs); the merge job
   # assembles the multi-arch manifest from the pushed digests.
   build:
     name: Build builder image (${{ matrix.platform }})
-    # workflow_run also fires on failure.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # workflow_run also fires on failure, and for a fork's PR branch named develop.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -39,7 +43,7 @@ jobs:
       packages: write   # required for ghcr.io push
 
     env:
-      # workflow_run: the verified commit, not develop's current tip.
+      # workflow_run: the verified commit, not the branch's current tip.
       # pull_request: the PR head, not the ephemeral merge commit.
       SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
@@ -56,6 +60,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
+        if: env.CAN_PUSH == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -82,16 +87,18 @@ jobs:
           build-args: |
             GIT_SHA=${{ env.SOURCE_SHA }}
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          outputs: ${{ env.CAN_PUSH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.REGISTRY_IMAGE) || 'type=docker,name=builder:pr' }}
           cache-from: |
             type=gha,scope=${{ github.ref_name }}-${{ env.PLATFORM_PAIR }}
             type=gha,scope=develop-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=${{ github.ref_name }}-${{ env.PLATFORM_PAIR }}
 
       - name: Start the publisher from the image
+        env:
+          IMAGE: ${{ env.CAN_PUSH == 'true' && format('{0}@{1}', env.REGISTRY_IMAGE, steps.build.outputs.digest) || 'builder:pr' }}
         run: |
           docker run -d --name publisher --user root -p 4000:4000 \
-            "$REGISTRY_IMAGE@${{ steps.build.outputs.digest }}" publisher
+            "$IMAGE" publisher
           for _ in $(seq 1 30); do
             [ "$(curl -fsS -m 2 http://127.0.0.1:4000/health 2>/dev/null)" = ok ] && exit 0
             sleep 1
@@ -100,12 +107,14 @@ jobs:
           exit 1
 
       - name: Export digest
+        if: env.CAN_PUSH == 'true'
         run: |
           mkdir -p "${{ runner.temp }}/digests"
           digest="${{ steps.build.outputs.digest }}"
           touch "${{ runner.temp }}/digests/${digest#sha256:}"
 
       - name: Upload digest
+        if: env.CAN_PUSH == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: digests-${{ env.PLATFORM_PAIR }}
@@ -117,6 +126,8 @@ jobs:
     name: Merge & push manifest
     runs-on: ubuntu-24.04
     needs: build
+    # Same condition as CAN_PUSH: job conditions can't read env.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
 
     permissions:
       contents: read
@@ -145,21 +156,10 @@ jobs:
       - name: Compute branch tag
         id: branch
         run: |
-          # GITHUB_REF_NAME is "N/merge" on PRs.
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            BRANCH="${{ github.head_ref }}"
-          else
-            BRANCH="${GITHUB_REF_NAME}"
-          fi
-          SAFE=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/-\+/-/g' | sed 's/^-//;s/-$//')
-          if [[ "$BRANCH" == "develop" ]]; then
-            echo "is_main=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_main=false" >> "$GITHUB_OUTPUT"
-          fi
+          SAFE=$(echo "$SOURCE_BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/-\+/-/g' | sed 's/^-//;s/-$//')
           echo "tag=$SAFE" >> "$GITHUB_OUTPUT"
 
-      # develop → :latest, other branch or PR → :<branch>, release → :<version> + :latest
+      # release branch → :latest, other branch or PR → :<branch>, GitHub release → :<version> + :latest
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -167,8 +167,8 @@ jobs:
           images: |
             ${{ env.REGISTRY_IMAGE }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/develop' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && steps.branch.outputs.is_main == 'true') }}
-            type=raw,value=${{ steps.branch.outputs.tag }},enable=${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request') && steps.branch.outputs.is_main == 'false' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' || (github.event_name != 'pull_request' && env.SOURCE_BRANCH == 'release') }}
+            type=raw,value=${{ steps.branch.outputs.tag }},enable=${{ github.event_name != 'release' && env.SOURCE_BRANCH != 'release' }}
             type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' }}
 
@@ -259,7 +259,7 @@ jobs:
   # image included it. Only built, not pushed, on PRs.
   legacy-publisher:
     name: Legacy publisher image
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
 
     permissions:
@@ -276,6 +276,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
+        if: env.CAN_PUSH == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -286,7 +287,7 @@ jobs:
         with:
           context: apps/publisher
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref == 'refs/heads/develop' || github.event_name == 'release' }}
+          push: ${{ github.event_name == 'release' || (github.event_name != 'pull_request' && env.SOURCE_BRANCH == 'release') }}
           tags: ghcr.io/${{ github.repository_owner }}/webstudio-publisher:latest
           cache-from: type=gha,scope=legacy-publisher
           cache-to: type=gha,mode=max,scope=legacy-publisher

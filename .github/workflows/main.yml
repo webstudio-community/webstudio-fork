@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - develop
   pull_request:
   workflow_call:
 
@@ -201,7 +202,8 @@ jobs:
 
   builder-e2e:
     name: builder-e2e (${{ matrix.shard }})
-    timeout-minutes: 12
+    # Community fork: leaves room for the 20 minute wait for the build job.
+    timeout-minutes: 35
 
     runs-on: ubuntu-24.04
     strategy:
