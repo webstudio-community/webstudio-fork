@@ -303,9 +303,6 @@ export const remove = async (
   return { success: true };
 };
 
-type Status = "active" | "pending" | "error";
-type StatusEnum = Uppercase<Status>;
-
 type Domain = Database["public"]["Tables"]["Domain"]["Row"];
 type DomainWithStatusCheckAttempt = Domain & {
   lastStatusCheckAttemptAt: string | null;
@@ -325,9 +322,6 @@ const AUTO_STATUS_CHECK_INTERVAL_MS = 2 * 60 * 1000;
 const AGED_AUTO_STATUS_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 const STALE_AUTO_STATUS_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const MANUAL_STATUS_CHECK_INTERVAL_MS = 30 * 1000;
-
-const statusToStatusEnum = (status: Status): StatusEnum =>
-  status.toUpperCase() as StatusEnum;
 
 /**
  * Reads provider status for a verified hostname and saves only actual state changes.
@@ -413,32 +407,13 @@ export const updateStatus = async (
     return { success: true, domain: domainRow };
   }
 
-  // Never trust the in-memory cache for a status check: self-hosted
-  // verification re-checks the TXT record over real DNS instead.
-  let domainStatus: Status = "error";
-  let domainError: string | null = null;
-
-  const reVerifyResult = await context.domain.domainTrpc.create.mutate({
+  // Community fork: the self-hosted router checks the TXT record on each call.
+  const verification = await context.domain.domainTrpc.create.mutate({
     domain,
     txtRecord: projectDomain.txtRecord,
   });
-
-  if (reVerifyResult.success) {
-    domainStatus = "active";
-  } else {
-    domainError = reVerifyResult.error;
-  }
-
-  const data =
-    domainStatus === "error"
-      ? {
-          status: "error" as const,
-          error: domainError ?? "Unknown error",
-        }
-      : { status: domainStatus };
-
-  const status = statusToStatusEnum(data.status);
-  const error = data.status === "error" ? data.error : null;
+  const status = verification.success ? "ACTIVE" : "ERROR";
+  const error = verification.success ? null : verification.error;
 
   if (status === claimResult.data.status && error === claimResult.data.error) {
     return { success: true, domain: claimResult.data };
