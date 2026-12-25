@@ -7,7 +7,7 @@ on:
       threshold:
         description: Fire the regroup routine when develop has more than this many patch commits (0 = always fire)
         type: string
-        default: "18"
+        default: "22"
 
 jobs:
   check-stack:

@@ -8,7 +8,7 @@ on:
       regroup_threshold:
         description: Fire the regroup routine when develop has more than this many patch commits
         type: string
-        default: "18"
+        default: "22"
 
 jobs:
   sync-main:
@@ -236,7 +236,7 @@ jobs:
       - name: Count patch commits and fire routine
         env:
           GH_TOKEN: ${{ github.token }}
-          THRESHOLD: ${{ inputs.regroup_threshold || '18' }}
+          THRESHOLD: ${{ inputs.regroup_threshold || '22' }}
           ROUTINE_REGROUP_URL: ${{ secrets.ROUTINE_REGROUP_URL }}
           ROUTINE_REGROUP_TOKEN: ${{ secrets.ROUTINE_REGROUP_TOKEN }}
         run: |
