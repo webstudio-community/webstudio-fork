@@ -99,6 +99,28 @@ model User {
   clientReferences ClientReferences[]
   checkout         TransactionLog[]
   products         UserProduct[]
+  account          UserAccount?
+}
+
+// Kept out of User, whose rows are sent to the browser.
+model UserAccount {
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId             String    @id
+  passwordHash       String?
+  disabledAt         DateTime? @db.Timestamptz(3)
+  // Sessions created earlier are rejected
+  sessionsValidAfter DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+}
+
+// Single-use links to choose a password
+model AccountToken {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([email])
 }
 
 // User client references in external services like stripe etc

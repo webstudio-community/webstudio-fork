@@ -16,7 +16,11 @@ import {
 } from "@webstudio-is/design-system";
 import { useNavigate } from "@remix-run/react";
 import { useStore } from "@nanostores/react";
-import { logoutPath, planSubscriptionPath } from "~/shared/router-utils";
+import {
+  adminPath,
+  logoutPath,
+  planSubscriptionPath,
+} from "~/shared/router-utils";
 import type { User } from "~/shared/db/user.server";
 import { $purchases } from "~/shared/nano-states";
 import { ColorSchemeMenu } from "~/shared/color-scheme-menu";
@@ -64,7 +68,13 @@ const ProfileButton = forwardRef<
   );
 });
 
-export const ProfileMenu = ({ user }: { user: User }) => {
+export const ProfileMenu = ({
+  user,
+  isAdmin,
+}: {
+  user: User;
+  isAdmin?: boolean;
+}) => {
   const navigate = useNavigate();
   const nameOrEmail = user.username ?? user.email ?? defaultUserName;
   const purchases = useStore($purchases);
@@ -120,6 +130,11 @@ export const ProfileMenu = ({ user }: { user: User }) => {
         <DropdownMenuSeparator />
         <ColorSchemeMenu />
         <DropdownMenuSeparator />
+        {isAdmin && (
+          <DropdownMenuItem onSelect={() => navigate(adminPath())}>
+            Users and plans
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => navigate(logoutPath())}>
           Sign out
         </DropdownMenuItem>

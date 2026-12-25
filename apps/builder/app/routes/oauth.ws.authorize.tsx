@@ -7,7 +7,7 @@ import {
   isBuilderUrl,
 } from "~/shared/router-utils/origins";
 import env from "~/env/env.server";
-import { authenticator } from "~/services/auth.server";
+import { getActiveSession } from "~/services/auth.server";
 import { createCodeToken } from "~/services/token.server";
 import { isUserAuthorizedForProject } from "~/services/builder-access.server";
 import {
@@ -161,7 +161,7 @@ export const loader: LoaderFunction = async ({ request }) => {
 
     const oauthParamsData = parsedOAuthParams.data;
 
-    const sessionData = await authenticator.isAuthenticated(request);
+    const sessionData = await getActiveSession(request);
 
     if (sessionData) {
       const isAuthorized = await isUserAuthorizedForProject(
