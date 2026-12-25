@@ -23,6 +23,36 @@ describe("deployment log retrieval", () => {
     expect(result).toEqual({ availability: "unavailable" });
   });
 
+  test("publish and unpublish send the service token", async () => {
+    process.env.SELF_HOSTED_PUBLISHER_URL = "http://publisher:4000";
+    process.env.TRPC_SERVER_API_TOKEN = "test-token";
+    const mockFetch = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { deploymentRouter } = await import("./deployment");
+    const caller = deploymentRouter.createCaller({} as unknown);
+    await caller.publish({
+      buildId: "build",
+      builderOrigin: "https://builder.test",
+      githubSha: undefined,
+      branchName: "main",
+      destination: "saas",
+      logProjectName: "project",
+    });
+    await caller.unpublish({ domain: "site" });
+
+    for (const path of ["publish", "unpublish"]) {
+      expect(mockFetch).toHaveBeenCalledWith(
+        `http://publisher:4000/${path}`,
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: "Bearer test-token",
+          }),
+        })
+      );
+    }
+  });
+
   test("getPublishLog maps pending response from publisher", async () => {
     process.env.SELF_HOSTED_PUBLISHER_URL = "http://publisher:4000";
     process.env.TRPC_SERVER_API_TOKEN = "test-token";

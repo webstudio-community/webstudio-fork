@@ -21,6 +21,7 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - run: node --check apps/publisher/server.mjs
+      - run: node --test --test-timeout=30000 apps/publisher/server.test.mjs
       - name: Start and call /health
         run: |
           node apps/publisher/server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
