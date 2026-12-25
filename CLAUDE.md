@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Community fork of Webstudio for self-hosting. pnpm monorepo: `apps/builder`
-(Remix + Vite), `packages/`, `fixtures/`. Node 22, pnpm only.
+(Remix + Vite), `apps/publisher` (builds and serves published sites, see its
+CLAUDE.md), `packages/`, `fixtures/`. Node 22, pnpm only.
 
 ## Fork maintenance
 

@@ -1,0 +1,34 @@
+name: Publisher
+
+on:
+  pull_request:
+    paths:
+      - "apps/publisher/**"
+      - ".github/workflows/publisher.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Publisher starts
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node --check apps/publisher/server.mjs
+      - name: Start and call /health
+        run: |
+          node apps/publisher/server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 20); do
+            [ "$(curl -fsS -m 2 http://127.0.0.1:4000/health 2>/dev/null)" = ok ] && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold error - < apps/publisher/Dockerfile

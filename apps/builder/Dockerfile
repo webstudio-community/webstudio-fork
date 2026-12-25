@@ -104,10 +104,11 @@ RUN echo '{"name":"prisma-migration-runner","version":"1.0.0","dependencies":{"p
     npm install --no-fund --no-audit --loglevel=error
 
 # ─── Stage 4: runner ─────────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
-# OpenSSL is required by Prisma engine binaries
-RUN apk add --no-cache openssl
+# openssl: Prisma engine binaries. The rest is for the publisher: docker-cli for
+# SSR, rsync + openssh-client for the ssh host, curl + jq for its build API.
+RUN apk add --no-cache openssl docker-cli docker-cli-buildx rsync openssh-client curl jq
 
 WORKDIR /app
 
@@ -128,6 +129,10 @@ COPY --from=cli /cli-out ./cli
 
 # Prisma CLI (isolated from app node_modules)
 COPY --from=prisma-cli /prisma /prisma
+
+# Publisher, started with the `publisher` command. Outside /app so that npm never
+# picks up the builder's package.json.
+COPY apps/publisher/server.mjs /publisher/server.mjs
 
 # Entrypoint
 COPY apps/builder/server.js /app/server.js

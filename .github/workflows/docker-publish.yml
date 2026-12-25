@@ -88,6 +88,17 @@ jobs:
             type=gha,scope=develop-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=${{ github.ref_name }}-${{ env.PLATFORM_PAIR }}
 
+      - name: Start the publisher from the image
+        run: |
+          docker run -d --name publisher --user root -p 4000:4000 \
+            "$REGISTRY_IMAGE@${{ steps.build.outputs.digest }}" publisher
+          for _ in $(seq 1 30); do
+            [ "$(curl -fsS -m 2 http://127.0.0.1:4000/health 2>/dev/null)" = ok ] && exit 0
+            sleep 1
+          done
+          docker logs publisher
+          exit 1
+
       - name: Export digest
         run: |
           mkdir -p "${{ runner.temp }}/digests"
@@ -243,6 +254,42 @@ jobs:
             echo ""
             echo "**Digest**: \`$digest\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Former image of the publisher, for compose files written before the builder
+  # image included it. Only built, not pushed, on PRs.
+  legacy-publisher:
+    name: Legacy publisher image
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: apps/publisher
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref == 'refs/heads/develop' || github.event_name == 'release' }}
+          tags: ghcr.io/${{ github.repository_owner }}/webstudio-publisher:latest
+          cache-from: type=gha,scope=legacy-publisher
+          cache-to: type=gha,mode=max,scope=legacy-publisher
 
   # Posts the test image tag on the PR, updating one comment (<!-- test-images -->).
   # Skipped for external forks (read-only token).
