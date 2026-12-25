@@ -1010,6 +1010,61 @@ describe("createProductionBuild (msw)", () => {
     }
   );
 
+  test.each([
+    ["ssg", "local", true],
+    ["ssr", "local", false],
+    ["ssg", "cloudflare", false],
+  ] as const)(
+    "blocks forms without a server only in static sites (%s on %s)",
+    async (renderMode, host, blocked) => {
+      const createBuild = vi.fn(() => json("build-prod"));
+      server.use(
+        ownershipHandler,
+        db.get("Build", () =>
+          json([
+            {
+              ...buildRow,
+              instances: JSON.stringify([
+                {
+                  id: "body-1",
+                  type: "instance",
+                  component: "Body",
+                  children: [{ type: "id", value: "form" }],
+                },
+                {
+                  id: "form",
+                  type: "instance",
+                  component: "WebhookForm",
+                  children: [],
+                },
+              ]),
+            },
+          ])
+        ),
+        db.get("Asset", () => json([])),
+        db.post("rpc/create_production_build_expected", createBuild)
+      );
+      const result = createProductionBuild(
+        {
+          projectId: "proj-1",
+          deployment: {
+            destination: "saas",
+            domains: ["project-domain"],
+            renderMode,
+            host,
+          },
+        },
+        createContext()
+      );
+      if (blocked) {
+        await expect(result).rejects.toThrow("not compatible with SSG mode");
+        expect(createBuild).not.toHaveBeenCalled();
+      } else {
+        await expect(result).resolves.toMatchObject({ id: "build-prod" });
+      }
+    }
+  );
+
   test("fails closed and removes the unpublished build when its settings cannot be verified", async () => {
     const removeBuild = vi.fn(() => empty({ status: 204 }));
     server.use(

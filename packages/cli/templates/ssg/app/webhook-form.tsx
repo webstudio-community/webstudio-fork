@@ -11,8 +11,8 @@ import { navigationFormActionUrl } from "@webstudio-is/sdk/form";
 import { loadResource } from "@webstudio-is/sdk/runtime";
 
 // Lives in the generated site: SSG sites install upstream's
-// sdk-components-react, whose form submits to a server action the static output
-// lacks. Resources come from +data.ts `actionResources`.
+// sdk-components-react, whose Webhook Form has no submit handler of its own.
+// Resources come from +data.ts `actionResources`.
 export const ActionResourcesContext = createContext<
   Map<string, ResourceRequest>
 >(new Map());
@@ -30,7 +30,7 @@ type Props = Omit<ComponentProps<"form">, "action"> & {
   action?: string;
 };
 
-export const Form = forwardRef<ElementRef<"form">, Props>(
+export const WebhookForm = forwardRef<ElementRef<"form">, Props>(
   (
     { children, action, state, onStateChange, onSubmit, ...props },
     ref
@@ -73,4 +73,4 @@ export const Form = forwardRef<ElementRef<"form">, Props>(
   }
 );
 
-Form.displayName = "Form";
+WebhookForm.displayName = "WebhookForm";

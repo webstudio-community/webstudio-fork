@@ -38,6 +38,7 @@ import {
   managedFormRequestParamName,
   generatePageResources,
   generateManagedFormResources,
+  getTransitiveResourceIds,
   generatePageMeta,
   getStaticSiteMapXml,
   replaceFormActionsWithResources,
@@ -2189,6 +2190,41 @@ export const createManagedFormResourceFetch = ({ request, context, projectDomain
     const serverFile = join(generatedDir, `${generatedBasename}.server.tsx`);
     await writeGeneratedFile(serverFile, serverExports);
 
+    if (isStaticBuild && documentType === "html") {
+      // Shipped to the browser: never include email recipients.
+      const browserForms = managedFormResourceSelections.filter(
+        ({ destinationDataSourceIds }) =>
+          destinationDataSourceIds.every((id) => {
+            const dataSource = dataSources.get(id);
+            return (
+              dataSource?.type === "resource" &&
+              [
+                dataSource.resourceId,
+                ...getTransitiveResourceIds({
+                  resourceId: dataSource.resourceId,
+                  resources,
+                  dataSources,
+                }),
+              ].every((id) => resources.get(id)?.control !== "email")
+            );
+          })
+      );
+      await writeGeneratedFile(
+        join(generatedDir, `${generatedBasename}.forms.ts`),
+        `/* eslint-disable */
+import type { ResourceRequest, System } from "@webstudio-is/sdk";
+${generateManagedFormResources({
+  scope,
+  systemDataSourceId: page.systemDataSourceId,
+  instances,
+  dataSources,
+  resources,
+  forms: browserForms,
+  props,
+})}`
+      );
+    }
+
     const getTemplates = framework[documentType];
     const prerenderPaths = getAssetResourcePrerenderPaths({
       pagePath,
@@ -2203,6 +2239,14 @@ export const createManagedFormResourceFetch = ({ request, context, projectDomain
       const content = template
         .replaceAll("__CONSTANTS__", importFrom("./app/constants.mjs", file))
         .replaceAll("__WEBHOOK_FORM__", importFrom("./app/webhook-form", file))
+        .replaceAll(
+          "__RESOURCE_FORM__",
+          importFrom("./app/resource-form", file)
+        )
+        .replaceAll(
+          "__FORM_REQUESTS__",
+          importFrom(`./app/__generated__/${generatedBasename}.forms`, file)
+        )
         .replaceAll("__SITEMAP__", importFrom(sitemapModule, file))
         .replaceAll(
           "__ASSETS__",
