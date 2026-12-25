@@ -235,7 +235,7 @@ export const Dashboard = () => {
     {
       to: dashboardPath("trash"),
       prefix: <TrashIcon />,
-      children: "Deleted assets",
+      children: "Trash",
     },
   ];
 

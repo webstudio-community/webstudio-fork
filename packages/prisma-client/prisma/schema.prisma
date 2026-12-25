@@ -228,6 +228,7 @@ model Project {
   files                     File[]
   assetFolders              AssetFolder[]
   deletedAssets             DeletedAsset[]
+  deletedProject            DeletedProject?
   projectDomain             ProjectDomain[]
   authorizationToken        AuthorizationToken[]
   previewImageAsset         Asset?                       @relation(fields: [previewImageAssetId, id], references: [id, projectId])
@@ -240,6 +241,14 @@ model Project {
   @@unique([id, domain])
   // ApprovedMarketplaceProduct view performance index
   @@index([isDeleted, marketplaceApprovalStatus])
+}
+
+// Trash, filled by a trigger on Project
+model DeletedProject {
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String   @id
+  domain    String?
+  deletedAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 enum PublishStatus {

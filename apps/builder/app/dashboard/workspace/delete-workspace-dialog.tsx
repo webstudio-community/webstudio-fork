@@ -63,7 +63,8 @@ export const DeleteWorkspaceDialog = ({
               <Text as="span" color="destructive">
                 All projects
               </Text>{" "}
-              in this workspace will be deleted. This action cannot be undone.
+              in this workspace will go offline and move to the trash. They are
+              erased after 30 days.
             </Text>
           </DialogDescription>
           {error && <Text color="destructive">{error}</Text>}
@@ -87,7 +88,7 @@ export const DeleteWorkspaceDialog = ({
               );
             }}
           >
-            Delete forever
+            Delete
           </Button>
           <DialogClose>
             <Button color="ghost">Cancel</Button>
