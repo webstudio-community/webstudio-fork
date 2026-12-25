@@ -86,6 +86,17 @@ Enforced by oxlint: kebab-case files, named React imports, arrow functions,
 - `~` → `apps/builder/app/`. `__generated__/` is not linted.
 - Export condition `"webstudio"` splits builder code from site runtime.
 
+## Ponytail
+
+Load the `ponytail` skill at level `ultra` before writing code for a PR, routines
+included, and run `ponytail-review` on the diff before opening it. Without a user
+to answer, build the smallest version and put the push-back in the PR description.
+`shortcut:` comments are allowed on top of the comment rules below.
+
+The skills are copied from
+[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) v5.4.0
+(`c018488`), without its hooks: don't edit them here.
+
 ## Comments & commits
 
 Match upstream Webstudio: comments are rare (<1 % of lines).

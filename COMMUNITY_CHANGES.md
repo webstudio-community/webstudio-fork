@@ -3,7 +3,7 @@
 `develop` = `upstream/main` + this patch series, rebased on top of upstream at
 every sync. `release` is the last `develop` commit promoted after testing:
 
-1. `docs: fork documentation` — this file, CLAUDE.md, README
+1. `docs: fork documentation` — this file, CLAUDE.md, README, the Ponytail skills in `.claude/skills`
 2. `feat(docker): self-host build support for the builder` — Dockerfile, entrypoint, production server, deps/build fixes, WSL dev setup
 3. `fix(s3): MinIO compatibility for asset upload and serving` — SigV4 signer, undici header workarounds
 4. `feat(domains): self-hosted custom domains` — real DNS TXT verification, Entri without Pro plan, apex domains, `customDomains` protocol
