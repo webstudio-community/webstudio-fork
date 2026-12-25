@@ -36,7 +36,10 @@ model File {
   uploaderProject   Project?     @relation(fields: [uploaderProjectId], references: [id])
   uploaderProjectId String?
   contentHash       String?      @db.VarChar(64)
+  // Set by a trigger from isDeleted
+  deletedAt         DateTime?    @db.Timestamptz(3)
   assets            Asset[]
+  deletedAssets     DeletedAsset[]
 }
 
 model Asset {
@@ -56,6 +59,23 @@ model Asset {
   DashboardProject DashboardProject[]
 
   @@id([id, projectId])
+  @@index([name])
+}
+
+// Trash, filled by triggers on Asset
+model DeletedAsset {
+  id          String
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file        File     @relation(fields: [name], references: [name], onDelete: Cascade)
+  name        String
+  filename    String?
+  description String?
+  folderId    String?
+  deletedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([id, projectId])
+  @@index([projectId])
   @@index([name])
 }
 
@@ -207,6 +227,7 @@ model Project {
   isDeleted                 Boolean                      @default(false)
   files                     File[]
   assetFolders              AssetFolder[]
+  deletedAssets             DeletedAsset[]
   projectDomain             ProjectDomain[]
   authorizationToken        AuthorizationToken[]
   previewImageAsset         Asset?                       @relation(fields: [previewImageAssetId, id], references: [id, projectId])

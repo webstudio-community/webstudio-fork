@@ -350,6 +350,58 @@ export type Database = {
           },
         ];
       };
+      DeletedAsset: {
+        Row: {
+          deletedAt: string;
+          description: string | null;
+          filename: string | null;
+          folderId: string | null;
+          id: string;
+          name: string;
+          projectId: string;
+        };
+        Insert: {
+          deletedAt?: string;
+          description?: string | null;
+          filename?: string | null;
+          folderId?: string | null;
+          id: string;
+          name: string;
+          projectId: string;
+        };
+        Update: {
+          deletedAt?: string;
+          description?: string | null;
+          filename?: string | null;
+          folderId?: string | null;
+          id?: string;
+          name?: string;
+          projectId?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "DeletedAsset_name_fkey";
+            columns: ["name"];
+            isOneToOne: false;
+            referencedRelation: "File";
+            referencedColumns: ["name"];
+          },
+          {
+            foreignKeyName: "DeletedAsset_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: false;
+            referencedRelation: "DashboardProject";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "DeletedAsset_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: false;
+            referencedRelation: "Project";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       Domain: {
         Row: {
           createdAt: string;
@@ -451,6 +503,7 @@ export type Database = {
         Row: {
           contentHash: string | null;
           createdAt: string;
+          deletedAt: string | null;
           description: string | null;
           format: string;
           isDeleted: boolean;
@@ -464,6 +517,7 @@ export type Database = {
         Insert: {
           contentHash?: string | null;
           createdAt?: string;
+          deletedAt?: string | null;
           description?: string | null;
           format: string;
           isDeleted?: boolean;
@@ -477,6 +531,7 @@ export type Database = {
         Update: {
           contentHash?: string | null;
           createdAt?: string;
+          deletedAt?: string | null;
           description?: string | null;
           format?: string;
           isDeleted?: boolean;
@@ -1169,6 +1224,14 @@ export type Database = {
         Args: { deployment: string; project_id: string };
         Returns: string;
       };
+      claim_deleted_files: {
+        Args: {
+          deleted_before?: string;
+          dry_run?: boolean;
+          file_names?: string[];
+        };
+        Returns: { name: string; size: number }[];
+      };
       cleanup_project_backups: {
         Args: { keep?: number; project_id: string };
         Returns: number;
@@ -1301,6 +1364,10 @@ export type Database = {
       restore_development_build: {
         Args: { from_build_id: string; project_id: string };
         Returns: string;
+      };
+      restore_deleted_asset: {
+        Args: { asset_id: string; project_id: string };
+        Returns: boolean;
       };
       swap_asset_file: {
         Args: {

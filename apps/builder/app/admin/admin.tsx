@@ -1,5 +1,6 @@
 import { Form, Link, useNavigation } from "@remix-run/react";
 import {
+  Box,
   Button,
   cssVar,
   Flex,
@@ -13,6 +14,7 @@ import type {
   AdminUser,
 } from "~/services/admin.server";
 import { dashboardPath } from "~/shared/router-utils";
+import { AssetTrash } from "~/shared/asset-trash/asset-trash";
 
 const cellStyle = {
   padding: theme.spacing[5],
@@ -263,6 +265,13 @@ export const Admin = ({
           <PlanForm key={plan.id} plan={plan} isBusy={isBusy} />
         ))}
       </Flex>
+
+      <Text variant="titles" as="h2">
+        Deleted assets
+      </Text>
+      <Box css={{ maxWidth: 960 }}>
+        <AssetTrash scope={{ type: "instance" }} />
+      </Box>
     </Flex>
   );
 };
