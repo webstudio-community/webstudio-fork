@@ -1,31 +1,19 @@
-## Description
+## What and why
 
-1. What is this PR about (link the issue and add a short description)
+<!-- The problem, its cause and your fix, in a few sentences. -->
 
-## Steps for reproduction
+## Issue
 
-1. click button
-2. expect xyz
+<!-- Issues live in webstudio-self-host: Closes webstudio-community/webstudio-self-host#123 -->
 
-## Code Review
+- [ ] Small fix (typo, docs, a few lines): no issue needed
 
-- [ ] hi @kof, I need you to do
-  - conceptual review (architecture, feature-correctness)
-  - detailed review (read every line)
-  - test it on preview
+## How it was tested
 
-## Before requesting a review
+<!-- Only what you actually ran. Add a screenshot for UI changes. -->
 
-- [ ] made a self-review
-- [ ] added inline comments where things may be not obvious (the "why", not "what")
+- [ ]
 
-## Before merging
+<!-- Maintainers: title of the COMMUNITY_CHANGES.md patch, or "new: <title>". Leave it if unsure. -->
 
-- [ ] tested locally and on preview environment (preview dev login: 0000)
-- [ ] updated [test cases](https://github.com/webstudio-is/webstudio/blob/main/apps/builder/docs/test-cases.md) document
-- [ ] added tests
-- [ ] if any new env variables are added, added them to `.env` file
-
-## Fork patch (webstudio-community fork only)
-
-Patch: <!-- title of the COMMUNITY_CHANGES.md patch this change belongs to, or "new: <title>" -->
+Patch:
