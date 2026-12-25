@@ -97,7 +97,10 @@ export const loader = async ({
 
   return json(
     {
-      isSecretLoginEnabled: env.DEV_LOGIN === "true",
+      isSecretLoginEnabled:
+        env.DEV_LOGIN === "true" &&
+        isAccountsEnabled === false &&
+        env.DEPLOYMENT_ENVIRONMENT !== "production",
       devPlanNames:
         env.DEV_LOGIN === "true" ? [...parsePlansEnv(env.PLANS).keys()] : [],
       isGithubEnabled: Boolean(env.GH_CLIENT_ID && env.GH_CLIENT_SECRET),

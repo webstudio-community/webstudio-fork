@@ -4,12 +4,17 @@ import {
 } from "@webstudio-is/plans/index.server";
 import env from "~/env/env.server";
 
-// The secret login account owns instances configured before ADMIN_EMAIL.
+// Instances configured before ADMIN_EMAIL keep the credentials of the dev login.
+const isDevLogin = env.DEV_LOGIN === "true";
+
 export const adminEmail =
   env.ADMIN_EMAIL ??
-  (env.DEV_LOGIN === "true"
+  (isDevLogin
     ? env.DEV_LOGIN_EMAIL?.trim().toLowerCase() || undefined
     : undefined);
+
+export const adminPassword =
+  env.ADMIN_PASSWORD ?? (isDevLogin ? env.AUTH_SECRET : undefined);
 
 /** Password accounts, plans and /admin need an owner. */
 export const isAccountsEnabled = adminEmail !== undefined;
@@ -22,6 +27,12 @@ export const isAdminEmail = (email: string | null | undefined) =>
   adminEmail !== undefined && email?.toLowerCase() === adminEmail;
 
 export const isSignupOpen = env.SIGNUP_MODE === "open";
+
+if (isAccountsEnabled && isDevLogin && env.ADMIN_PASSWORD === undefined) {
+  console.warn(
+    "ADMIN_PASSWORD is not set: the admin password is AUTH_SECRET, which also signs sessions."
+  );
+}
 
 if (
   env.DEPLOYMENT_ENVIRONMENT === "production" &&

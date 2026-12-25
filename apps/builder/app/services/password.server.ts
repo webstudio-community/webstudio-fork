@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
 export const minPasswordLength = 10;
 export const maxPasswordLength = 200;
@@ -33,6 +33,11 @@ export const hashPassword = async (password: string) => {
     key.toString("base64url"),
   ].join("$");
 };
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+export const isSamePassword = (password: string, expected: string) =>
+  timingSafeEqual(sha256(password), sha256(expected));
 
 let placeholderHash: Promise<string> | undefined;
 

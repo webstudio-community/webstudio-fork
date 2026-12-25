@@ -8,7 +8,6 @@ import { redirect, setNoStoreToRedirect } from "~/services/no-store-redirect";
 import { applyDevPlan } from "@webstudio-is/plans/index.server";
 import { createPostgrestContext } from "~/shared/context.server";
 import env from "~/env/env.server";
-import { isAccountsEnabled } from "~/services/accounts-config.server";
 
 export default function Dev() {
   return null;
@@ -49,12 +48,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       const response = await clearReturnToCookie(request, error);
       // Write the selected dev plan directly into the DB so that getPlanInfo
       // reads it naturally for any user (including owner lookups from other sessions).
-      // The login itself grants the admin plan to the owner.
-      if (isAccountsEnabled === false) {
-        await applyDevPlan(email, planName, {
-          postgrest: createPostgrestContext(),
-        });
-      }
+      await applyDevPlan(email, planName, {
+        postgrest: createPostgrestContext(),
+      });
       return setNoStoreToRedirect(response);
     }
 

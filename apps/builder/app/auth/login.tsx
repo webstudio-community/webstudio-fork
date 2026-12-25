@@ -93,10 +93,7 @@ export const Login = ({
               </Button>
             </Form>
             {isSecretLoginEnabled && (
-              <SecretLogin
-                devPlanNames={devPlanNames}
-                isOwnerOnly={isPasswordEnabled}
-              />
+              <SecretLogin devPlanNames={devPlanNames} />
             )}
           </Flex>
         </TooltipProvider>

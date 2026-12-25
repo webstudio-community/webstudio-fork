@@ -10,6 +10,7 @@ import {
 
 const config = vi.hoisted(() => ({
   isSignupOpen: false,
+  adminPassword: undefined as undefined | string,
   smtpConfig: undefined as undefined | object,
   isAdminEmail: (email?: string | null) => email === "admin@example.com",
 }));
@@ -52,6 +53,7 @@ const mockUser = (
 beforeEach(() => {
   config.isSignupOpen = false;
   config.smtpConfig = undefined;
+  config.adminPassword = undefined;
   sendAccountMail.mockReset();
   grantAdminPlan.mockReset();
 });
@@ -138,6 +140,50 @@ describe("loginWithPassword", () => {
       await expect(attempt()).rejects.toThrow("incorrect");
     }
     await expect(attempt()).rejects.toThrow("Too many attempts");
+  });
+});
+
+describe("ADMIN_PASSWORD", () => {
+  test("is the only password of the admin", async () => {
+    config.adminPassword = "from the environment";
+    mockUser(
+      { id: "admin", email: "admin@example.com" },
+      { passwordHash: await hashPassword("older password") }
+    );
+    server.use(db.get("Workspace", () => json([{ id: "workspace" }])));
+    // The single-row lookup of an existing user expects an object.
+    server.use(
+      db.get("User", ({ request }) => {
+        const row = { id: "admin", email: "admin@example.com" };
+        const isSingle = request.headers
+          .get("accept")
+          ?.includes("vnd.pgrst.object");
+        return json(isSingle ? row : [row]);
+      })
+    );
+    const login = (password: string) =>
+      loginWithPassword({ email: "Admin@Example.com", password }, context);
+    await expect(login("older password")).rejects.toThrow("incorrect");
+    expect((await login("from the environment")).id).toBe("admin");
+    expect(grantAdminPlan).toHaveBeenCalledWith("admin", context);
+  });
+
+  test("does not open other accounts", async () => {
+    config.adminPassword = "from the environment";
+    mockUser({ id: "user-1", email: "g@example.com" });
+    await expect(
+      loginWithPassword(
+        { email: "g@example.com", password: "from the environment" },
+        context
+      )
+    ).rejects.toThrow("incorrect");
+  });
+
+  test("cannot be reset by email", async () => {
+    config.adminPassword = "from the environment";
+    config.smtpConfig = {};
+    await requestPasswordLink({ email: "admin@example.com", origin }, context);
+    expect(sendAccountMail).not.toHaveBeenCalled();
   });
 });
 

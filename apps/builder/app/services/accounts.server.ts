@@ -3,12 +3,17 @@ import type { AppContext } from "@webstudio-is/trpc-interface/index.server";
 import { grantAdminPlan } from "@webstudio-is/plans/index.server";
 import { createOrLoginWithEmail } from "~/shared/db/user.server";
 import {
+  adminPassword,
   isAdminEmail,
   isSignupOpen,
   smtpConfig,
 } from "./accounts-config.server";
 import { sendAccountMail, type AccountMail } from "./account-mailer.server";
-import { hashPassword, verifyPassword } from "./password.server";
+import {
+  hashPassword,
+  isSamePassword,
+  verifyPassword,
+} from "./password.server";
 import { createRateLimit } from "./rate-limit.server";
 
 type Context = Pick<AppContext, "postgrest">;
@@ -88,11 +93,23 @@ export const completeLogin = async (
 
 export const loginWithPassword = async (
   { email, password }: { email: string; password: string },
-  context: Context
+  context: AppContext
 ) => {
   const limitKey = normalizeEmail(email);
   if (loginLimit.consume(limitKey) === false) {
     throw new Error("Too many attempts. Try again in 15 minutes.");
+  }
+  if (isAdminEmail(limitKey) && adminPassword !== undefined) {
+    if (isSamePassword(password, adminPassword) === false) {
+      throw new Error("Email or password is incorrect.");
+    }
+    loginLimit.reset(limitKey);
+    const admin = await createOrLoginWithEmail(
+      context,
+      await authorizeLogin(limitKey, context)
+    );
+    await completeLogin(admin, context);
+    return admin;
   }
   const user = await findUserByEmail(email.trim(), context);
   const account =
@@ -157,6 +174,8 @@ export const requestPasswordLink = async (
   const email = normalizeEmail(rawEmail);
   if (
     smtpConfig === undefined ||
+    // The admin password is only changed in the environment.
+    (isAdminEmail(email) && adminPassword !== undefined) ||
     mailLimit.consume(email) === false ||
     totalMailLimit.consume("all") === false
   ) {

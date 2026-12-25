@@ -16,10 +16,9 @@ const environment = z.object({
   DEV_LOGIN: z.string().optional(),
   DEV_LOGIN_EMAIL: z.string().optional(),
   USER_PLAN: z.string().optional(),
-  // Falls back to AUTH_SECRET
-  DEV_LOGIN_PASSWORD: optionalString,
   // Owner of the instance: every feature and access to /admin
   ADMIN_EMAIL: optionalEmail,
+  ADMIN_PASSWORD: optionalString,
   // closed: only the admin and invited users can log in
   SIGNUP_MODE: z.preprocess(
     emptyAsUndefined,
@@ -132,8 +131,8 @@ const rawEnv = {
   DEV_LOGIN: process.env.DEV_LOGIN,
   DEV_LOGIN_EMAIL: process.env.DEV_LOGIN_EMAIL,
   USER_PLAN: process.env.USER_PLAN,
-  DEV_LOGIN_PASSWORD: process.env.DEV_LOGIN_PASSWORD,
   ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+  ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
   SIGNUP_MODE: process.env.SIGNUP_MODE,
   SMTP_HOST: process.env.SMTP_HOST,
   SMTP_PORT: process.env.SMTP_PORT,

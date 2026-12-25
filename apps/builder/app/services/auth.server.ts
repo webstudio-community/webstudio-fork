@@ -17,8 +17,7 @@ import {
   completeLogin,
   loginWithPassword,
 } from "./accounts.server";
-import { adminEmail, isAccountsEnabled } from "./accounts-config.server";
-import { createRateLimit } from "./rate-limit.server";
+import { isAccountsEnabled } from "./accounts-config.server";
 import { isSessionActive } from "./session-status.server";
 
 const transformRefToAlias = (input: string) => {
@@ -132,31 +131,12 @@ if (isAccountsEnabled) {
   );
 }
 
-const devLoginSecret = env.DEV_LOGIN_PASSWORD ?? env.AUTH_SECRET;
-const devLoginLimit = createRateLimit({ limit: 10, windowMs: 60 * 1000 });
-
+// The dev login opens any account with AUTH_SECRET.
 if (
   env.DEV_LOGIN === "true" &&
-  env.DEPLOYMENT_ENVIRONMENT === "production" &&
-  env.DEV_LOGIN_PASSWORD === undefined
+  isAccountsEnabled === false &&
+  env.DEPLOYMENT_ENVIRONMENT !== "production"
 ) {
-  console.warn(
-    "DEV_LOGIN uses AUTH_SECRET as its password. Set DEV_LOGIN_PASSWORD to keep the session key private."
-  );
-}
-
-/** With an owner, or in production, the secret only opens the owner account. */
-const getDevLoginEmail = (requestedEmail: string) => {
-  if (adminEmail !== undefined) {
-    return adminEmail;
-  }
-  if (env.DEPLOYMENT_ENVIRONMENT === "production") {
-    throw new Error("Set ADMIN_EMAIL to use the secret login.");
-  }
-  return requestedEmail;
-};
-
-if (env.DEV_LOGIN === "true") {
   authenticator.use(
     new FormStrategy(async ({ form, request }) => {
       const secretValue = form.get("secret");
@@ -166,10 +146,9 @@ if (env.DEV_LOGIN === "true") {
       }
 
       const emailValue = form.get("email");
-      const [secretFromField, emailFromSecret] =
-        secretValue === devLoginSecret
-          ? [secretValue]
-          : secretValue.toString().split(":");
+      const [secretFromField, emailFromSecret] = secretValue
+        .toString()
+        .split(":");
       const secret = secretFromField;
       const email =
         emailValue != null && emailValue.toString().trim() !== ""
@@ -178,24 +157,11 @@ if (env.DEV_LOGIN === "true") {
             env.DEV_LOGIN_EMAIL ||
             "hello@webstudio.is";
 
-      if (devLoginLimit.consume("dev") === false) {
-        throw new Error("Too many attempts. Try again in a minute.");
-      }
-
-      if (devLoginSecret !== undefined && secret === devLoginSecret) {
-        devLoginLimit.reset("dev");
+      if (secret === env.AUTH_SECRET) {
         try {
           const context = await createContext(request);
 
-          const loginEmail = getDevLoginEmail(email);
-          const existingEmail = isAccountsEnabled
-            ? await authorizeLogin(loginEmail, context)
-            : loginEmail;
-          const user = await db.user.createOrLoginWithDev(
-            context,
-            existingEmail
-          );
-          await completeLogin(user, context);
+          const user = await db.user.createOrLoginWithDev(context, email);
           return {
             userId: user.id,
             createdAt: Date.now(),
