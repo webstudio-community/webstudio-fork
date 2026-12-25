@@ -40,6 +40,7 @@ lists the code conventions and known pitfalls.
 - A comment lists anything missing from the description. It never blocks the PR.
 - PRs from external forks build the Docker image without publishing it. A
   maintainer can publish a test image if one is needed.
-- PRs are squash-merged into `develop`, which publishes the `latest` image.
+- PRs are squash-merged into `develop`, which publishes the `develop` image. Once
+  tested, `develop` is promoted to `release`, which publishes the `latest` image.
 
 `packages/sdk-components-animation` is proprietary: please don't change it.

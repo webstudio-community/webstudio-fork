@@ -20,8 +20,9 @@ jobs:
       - name: Compute branch tag
         if: github.event_name == 'pull_request'
         id: branch
+        env:
+          BRANCH: ${{ github.head_ref }}
         run: |
-          BRANCH="${{ github.head_ref }}"
           SAFE=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/-\+/-/g' | sed 's/^-//;s/-$//')
           echo "tag=$SAFE" >> "$GITHUB_OUTPUT"
 

@@ -1,0 +1,58 @@
+name: Promote release
+
+# Moves release to a tested develop commit, which publishes builder:latest.
+# develop is rebased at every upstream sync, so release can't be merged into.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: develop commit to release (empty = latest)
+        type: string
+      ignore_ci:
+        description: Release even if CI is not green (e.g. failures shared with upstream)
+        type: boolean
+        default: false
+
+concurrency:
+  group: promote-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote develop to release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+          # The default token can't trigger the image build.
+          token: ${{ secrets.WORKFLOW_PAT }}
+
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SHA: ${{ inputs.sha }}
+          IGNORE_CI: ${{ inputs.ignore_ci }}
+        run: |
+          SHA=$(git rev-parse --verify --end-of-options "${INPUT_SHA:-origin/develop}^{commit}")
+          git merge-base --is-ancestor "$SHA" origin/develop \
+            || { echo "::error::$SHA is not on develop."; exit 1; }
+
+          if [ "$IGNORE_CI" != true ]; then
+            for WORKFLOW in main.yml verify-standalone-deps.yml; do
+              CONCLUSION=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&event=push&per_page=1" \
+                --jq '.workflow_runs[0].conclusion // "missing or running"')
+              [ "$CONCLUSION" = success ] \
+                || { echo "::error::$WORKFLOW is not green on $SHA: $CONCLUSION."; exit 1; }
+            done
+          fi
+
+          OLD=$(git rev-parse origin/release)
+          TAG="backup/release-$(date +%Y%m%d-%H%M)"
+          git push origin "$OLD:refs/tags/$TAG"
+          git push --force-with-lease=release:"$OLD" origin "$SHA:refs/heads/release"
+          echo "release moved from $OLD to $SHA. Backup tag: $TAG." >> "$GITHUB_STEP_SUMMARY"
