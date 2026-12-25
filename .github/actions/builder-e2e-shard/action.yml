@@ -48,14 +48,15 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        for attempt in {1..84}; do
+        # Community fork: the build job can stay queued while other pull requests run.
+        for attempt in {1..80}; do
           count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=builder-e2e-schema" --jq '.total_count')
           if [ "$count" -gt 0 ]; then
             exit 0
           fi
-          sleep 5
+          sleep 15
         done
-        echo "Builder E2E schema artifact was not uploaded within 7 minutes" >&2
+        echo "Builder E2E schema artifact was not uploaded within 20 minutes" >&2
         exit 1
 
     - name: Download schema snapshot
@@ -192,7 +193,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         wait_started_at=$SECONDS
-        deadline=$((wait_started_at + 7 * 60))
+        deadline=$((wait_started_at + 20 * 60))
         while (( SECONDS < deadline )); do
           available=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=builder-e2e-build" --jq '.artifacts | max_by(.id) | .expired == false')
           if [ "$available" = true ]; then
@@ -205,10 +206,10 @@ runs:
           if (( SECONDS - wait_started_at < 40 )); then
             sleep 2
           else
-            sleep 6
+            sleep 15
           fi
         done
-        echo "Builder E2E build artifact was not uploaded within 7 minutes" >&2
+        echo "Builder E2E build artifact was not uploaded within 20 minutes" >&2
         exit 1
 
     - name: Download Builder E2E build
