@@ -90,6 +90,4 @@ export const Radio = forwardRef(
 );
 Radio.displayName = "Radio";
 
-export const RadioGroup = Object.assign(Primitive.Root, {
-  Item: Primitive.Item,
-});
+export const RadioGroup = Primitive.Root;

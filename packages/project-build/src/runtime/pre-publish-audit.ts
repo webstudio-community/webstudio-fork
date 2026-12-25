@@ -266,22 +266,8 @@ const checkSSGIncompatibleComponents = ({
       }
       const instanceSelector = [instanceId, ...parentSelector];
 
-      // ws:element instances carry their component in the ws:component prop.
-      let componentName = instance.component;
-      if (componentName === "ws:element") {
-        const wsComponentProp = Array.from(props.values()).find(
-          (prop) =>
-            prop.instanceId === instanceId &&
-            prop.name === "ws:component" &&
-            prop.type === "string"
-        );
-        if (wsComponentProp && wsComponentProp.type === "string") {
-          componentName = wsComponentProp.value;
-        }
-      }
-
       for (const { severity, message } of getSsgIssues({
-        instance: { component: componentName, id: instance.id },
+        instance,
         props,
         dataSources,
         resources,
