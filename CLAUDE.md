@@ -50,7 +50,7 @@ Supabase image bootstraps `supabase_admin`).
 
 Start the builder with `DOCKER_DEV=true pnpm dev` (a shell variable, not read
 from `.env.development`), then open `https://localhost:5173` and log in with
-`AUTH_SECRET` (`1234`).
+`AUTH_SECRET` (`0000` in `apps/builder/.env`; needs `DEV_LOGIN=true` and no `ADMIN_EMAIL`).
 
 After an upstream sync, `pnpm install --no-frozen-lockfile` may be needed:
 upstream's lockfile lacks fork-only dependencies.

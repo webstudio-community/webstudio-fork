@@ -13,6 +13,7 @@ import {
 import { staticEnv } from "~/env/env.static.server";
 import { createClient } from "@webstudio-is/postgrest/index.server";
 import { builderAuthenticator } from "~/services/builder-auth.server";
+import { isSessionActive } from "~/services/session-status.server";
 import { readLoginSessionBloomFilter } from "~/services/session.server";
 import type { BloomFilter } from "~/services/bloom-filter.server";
 import { isBuilder, isCanvas } from "./router-utils";
@@ -62,7 +63,10 @@ export const extractAuthFromRequest = async (request: Request) => {
   return {
     authToken,
     isServiceCall,
-    sessionData,
+    sessionData:
+      sessionData != null && (await isSessionActive(sessionData))
+        ? sessionData
+        : undefined,
   };
 };
 

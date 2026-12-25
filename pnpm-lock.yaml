@@ -418,6 +418,9 @@ importers:
       nanostores:
         specifier: ^0.11.3
         version: 0.11.3
+      nodemailer:
+        specifier: ^11.2.0
+        version: 11.2.0
       parse5:
         specifier: 7.3.0
         version: 7.3.0
@@ -10849,6 +10852,10 @@ packages:
   node-releases@2.0.50:
     resolution: {integrity: sha512-J6l92tKHX6w8Jy5nO1Vuc01NoIiRGi/d6qBKVxh+IQ8Cr3b6HbVNfKiF8ZpFKufTwpwxMmce2W3iQZ861ZRyTg==}
     engines: {node: '>=18'}
+
+  nodemailer@11.2.0:
+    resolution: {integrity: sha512-JZ4P/tTPelOob20ST41L/4VxkE8PST2lAgTSPsWds0mzy0tT/k3gT7tQiAYrhT72YHIY5wgx4qGGNM/pQgT6Tg==}
+    engines: {node: '>=20.0.0'}
 
   normalize-package-data@5.0.0:
     resolution: {integrity: sha512-h9iPVIfrVZ9wVYQnxFgtw1ugSvGEMOlyPWWtm8BMJhnwyEL/FLbYbTY3V3PpjI/BUK67n9PEWDu6eHzu1fB15Q==}
@@ -22092,6 +22099,8 @@ snapshots:
   node-releases@2.0.19: {}
 
   node-releases@2.0.50: {}
+
+  nodemailer@11.2.0: {}
 
   normalize-package-data@5.0.0:
     dependencies:

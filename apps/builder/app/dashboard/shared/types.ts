@@ -6,6 +6,7 @@ import type { Notifications } from "~/shared/polly/types";
 
 export type DashboardData = {
   user: User;
+  isAdmin?: boolean;
   projects: Array<DashboardProject>;
   planFeatures: PlanFeatures;
   purchases: Array<Purchase>;

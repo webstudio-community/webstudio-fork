@@ -52,6 +52,10 @@ vi.mock("@webstudio-is/plans/index.server", () => ({
   getPlanInfo: vi.fn(),
 }));
 
+vi.mock("~/services/session-status.server", () => ({
+  isSessionActive: vi.fn(async () => true),
+}));
+
 vi.mock("~/services/session.server", () => ({
   readLoginSessionBloomFilter: vi.fn(),
 }));
