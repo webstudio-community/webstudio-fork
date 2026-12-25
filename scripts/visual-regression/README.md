@@ -27,7 +27,7 @@ as a `visual-regression-report` artifact. When a comparison fails, the CI log
 also lists each affected story, source file, pixel mismatch, changed regions,
 warnings, errors, and report artifact paths.
 
-Pixel sensitivity (`0.1`), mismatch tolerance (`0.001%`), viewport, capture,
+Pixel sensitivity (`0.1`), mismatch tolerance (`0.1%`), viewport, capture,
 server, and cache settings live in `config.ts`. Add
 story-specific deterministic rendering options to the story's
 `parameters.visualRegression` object. Intervals and Web Animations are disabled
