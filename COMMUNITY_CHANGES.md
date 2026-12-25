@@ -7,7 +7,7 @@ every sync:
 2. `feat(docker): self-host build support for the builder` — Dockerfile, entrypoint, production server, deps/build fixes, WSL dev setup
 3. `fix(s3): MinIO compatibility for asset upload and serving` — SigV4 signer, undici header workarounds
 4. `feat(domains): self-hosted custom domains` — real DNS TXT verification, Entri without Pro plan, apex domains, `customDomains` protocol
-5. `feat(publish): self-hosted publishing with SSR/SSG modes` — `SELF_HOSTED_PUBLISHER_URL`, status callback, build mode selection
+5. `feat(publish): self-hosted publishing with SSR/SSG modes` — `SELF_HOSTED_PUBLISHER_URL`, status callback, build mode selection; the publisher itself (`apps/publisher`), shipped in the builder image
 6. `feat(build-router): migrate build REST endpoints to tRPC`
 7. `fix(pages): add PageTemplate schema and fix pageTemplates Map deserialization`
 8. `ci: docker publish/cleanup and upstream sync workflows` — image build on PR/develop/release, GHCR pruning, scheduled upstream sync (publisher rebuild trigger, fixture-stamp conflict auto-resolution, flaky CLI test retry, deterministic `bundleVersion` re-stamp script)
