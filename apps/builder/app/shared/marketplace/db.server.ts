@@ -2,12 +2,13 @@ import { marketplaceProduct } from "@webstudio-is/project-build";
 import type { MarketplaceOverviewItem } from "./types";
 import { loadApprovedProdBuildByProjectId } from "@webstudio-is/project-build/server";
 import { parseConfig } from "@webstudio-is/project-build/persistence";
+import { createWebstudioDataFromBuild } from "@webstudio-is/project-build/runtime";
 import type { AppContext } from "@webstudio-is/trpc-interface/index.server";
 import type { Project } from "@webstudio-is/project";
 import { loadAssetsByProject } from "@webstudio-is/asset-uploader/server";
-import { serializePages } from "@webstudio-is/project-migrations/pages";
+import { createTemplatePages } from "./template";
 
-export const getBuildProdData = async (
+export const getTemplatePages = async (
   { projectId }: { projectId: Project["id"] },
   context: AppContext
 ) => {
@@ -17,11 +18,7 @@ export const getBuildProdData = async (
     skipPermissionsCheck: true,
   });
 
-  return {
-    ...build,
-    pages: serializePages(build.pages),
-    assets,
-  };
+  return createTemplatePages(createWebstudioDataFromBuild({ build, assets }));
 };
 
 export const getItems = async (

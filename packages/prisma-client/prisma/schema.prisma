@@ -120,6 +120,7 @@ model User {
   checkout         TransactionLog[]
   products         UserProduct[]
   account          UserAccount?
+  marketplaces     MarketplaceSource[]
 }
 
 // Kept out of User, whose rows are sent to the browser.
@@ -235,6 +236,7 @@ model Project {
   previewImageAssetId       String?
   marketplaceApprovalStatus MarketplaceApprovalStatus    @default(UNLISTED)
   latestStaticBuild         LatestStaticBuildPerProject?
+  marketplacePublicListing  MarketplacePublicListing?
 
   @@unique([id, isDeleted])
   @@unique([domain, isDeleted])
@@ -262,6 +264,26 @@ enum MarketplaceApprovalStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+// Request to show a project listed on this instance to other instances
+model MarketplacePublicListing {
+  project   Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String                    @id
+  status    MarketplaceApprovalStatus @default(PENDING)
+  createdAt DateTime                  @default(now()) @db.Timestamptz(3)
+}
+
+// Other instances whose marketplace is followed
+model MarketplaceSource {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  // Followed by everyone when empty
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String?
+  origin    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, origin])
 }
 
 model Build {

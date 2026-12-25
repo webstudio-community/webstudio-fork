@@ -1,11 +1,9 @@
 import { findClosestInsertable } from "~/shared/instance-utils/insert";
 import { insertWebstudioFragmentAt } from "~/shared/instance-utils/insert";
-import {
-  detectPageTokenConflicts,
-  extractWebstudioFragment,
-} from "@webstudio-is/project-build/runtime";
+import { detectFragmentTokenConflicts } from "@webstudio-is/project-build/runtime";
+import type { PageTransferData } from "@webstudio-is/project-build/transfer";
 import { executeRuntimeMutation } from "~/shared/instance-utils/data";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   PanelContent,
   Button,
@@ -15,22 +13,23 @@ import {
   ScrollArea,
   Separator,
   Link,
+  Text,
   Tooltip,
 } from "@webstudio-is/design-system";
 import { ChevronLeftIcon, ExternalLinkIcon } from "@webstudio-is/icons";
 import {
   elementComponent,
-  getAllPages,
   type Instance,
   ROOT_FOLDER_ID,
-  ROOT_INSTANCE_ID,
-  type Asset,
   type Page,
-  type WebstudioData,
+  type WebstudioFragment,
 } from "@webstudio-is/sdk";
-import type { MarketplaceProduct } from "@webstudio-is/project-build";
 import { mapGroupBy } from "~/shared/shim";
 import { CollapsibleSection } from "~/builder/shared/collapsible-section";
+import { builderApi } from "~/shared/builder-api";
+import { transferFragmentAssets } from "~/shared/copy-paste/asset-transfer-utils";
+import { remapPageTransferAssets } from "~/shared/copy-paste/plugin-page";
+import { getRemoteThumbnailUrl } from "~/shared/marketplace/exchange";
 import { builderUrl } from "~/shared/router-utils";
 import { getWebstudioData } from "~/shared/instance-utils/data";
 import { $project } from "~/shared/sync/data-stores";
@@ -47,19 +46,77 @@ const isBody = (instance: Instance) =>
   instance.component === "Body" ||
   (instance.component === elementComponent && instance.tag === "body");
 
+/** Assets of another instance have to be copied before they are used. */
+const importRemoteAssets = async (
+  page: PageTransferData,
+  fragments: WebstudioFragment[],
+  sourceOrigin: string | undefined
+): Promise<
+  Pick<PageTransferData, "page" | "rootFragment" | "bodyFragment">
+> => {
+  const projectId = $project.get()?.id;
+  if (sourceOrigin === undefined || projectId === undefined) {
+    return page;
+  }
+  const result = await transferFragmentAssets({
+    sourceOrigin,
+    projectId,
+    fragments,
+    importAssets: builderApi.importAssets,
+  });
+  if (result.success === false) {
+    throw new Error(result.error);
+  }
+  if ($project.get()?.id !== projectId) {
+    throw new Error("Project changed while inserting the template.");
+  }
+  const item = remapPageTransferAssets(page, result.fragments, result.assetIds);
+  return item.type === "page" ? item : page;
+};
+
+/** A section does not need the images that only illustrate its page. */
+const removePageImages = ({
+  page,
+  bodyFragment,
+}: PageTransferData): WebstudioFragment => {
+  const pageImages = new Set([
+    page.meta.socialImageAssetId,
+    page.marketplace?.thumbnailAssetId,
+  ]);
+  const usedBy = JSON.stringify({ ...bodyFragment, assets: [] });
+  return {
+    ...bodyFragment,
+    assets: bodyFragment.assets.filter(
+      ({ id }) => pageImages.has(id) === false || usedBy.includes(id)
+    ),
+  };
+};
+
 /**
  * Insert page as a template.
  * - Currently only supports inserting everything from the body
  * - Could be extended to support children of some other instance e.g. Marketplace Item
  */
-const insertSection = async ({
-  data,
-  instanceId,
-}: {
-  data: WebstudioData;
-  instanceId: string;
-}) => {
-  const fragment = extractWebstudioFragment(data, instanceId);
+const insertSection = async (
+  pageWithImages: PageTransferData,
+  sourceOrigin: string | undefined
+) => {
+  const page = {
+    ...pageWithImages,
+    bodyFragment: removePageImages(pageWithImages),
+  };
+  const conflictResolution = await resolveFragmentTokenConflicts(
+    page.bodyFragment
+  );
+  if (conflictResolution === "cancel") {
+    return;
+  }
+  const { bodyFragment } = await importRemoteAssets(
+    page,
+    [page.bodyFragment],
+    sourceOrigin
+  );
+  const fragment = { ...bodyFragment };
   const body = fragment.instances.find(isBody);
   // remove body and use its children as root insrances
   if (body) {
@@ -75,116 +132,110 @@ const insertSection = async ({
     if (insertable.position === "end") {
       insertable.position = "after";
     }
-    const conflictResolution = await resolveFragmentTokenConflicts(fragment);
-    if (conflictResolution === "cancel") {
-      return;
-    }
-    await insertWebstudioFragmentAt(fragment, insertable, conflictResolution);
+    insertWebstudioFragmentAt(fragment, insertable, conflictResolution);
   }
 };
 
-const insertPage = async ({
-  data: sourceData,
-  pageId,
-}: {
-  data: WebstudioData;
-  pageId: Page["id"];
-}) => {
-  const tokenTargetData = getWebstudioData();
-  const conflicts = detectPageTokenConflicts({
-    sourceData,
-    targetData: tokenTargetData,
-    pageId,
-  });
-  const conflictResolution = await resolveTokenConflicts(conflicts);
+const insertPage = async (
+  page: PageTransferData,
+  sourceOrigin: string | undefined
+) => {
+  const conflictResolution = await resolveTokenConflicts(
+    [page.rootFragment, page.bodyFragment].flatMap((fragment) =>
+      detectFragmentTokenConflicts({ fragment, targetData: getWebstudioData() })
+    )
+  );
   if (conflictResolution === "cancel") {
     return;
   }
-  const rootStyleTargetData = getWebstudioData();
-  const rootFragment = extractWebstudioFragment(sourceData, ROOT_INSTANCE_ID);
   const rootStyleConflictResolution = await resolveRootStyleConflicts({
-    fragment: rootFragment,
-    targetData: rootStyleTargetData,
+    fragment: page.rootFragment,
+    targetData: getWebstudioData(),
   });
   if (rootStyleConflictResolution === "cancel") {
     return;
   }
+  const item = await importRemoteAssets(
+    page,
+    [page.rootFragment, page.bodyFragment],
+    sourceOrigin
+  );
   const projectId = $project.get()?.id;
   if (projectId === undefined) {
     return;
   }
   const result = executeRuntimeMutation({
-    id: "pages.copy",
+    id: "pageTransfer.insert",
     input: {
-      sourceData,
-      pageId,
-      parentFolderId: ROOT_FOLDER_ID,
+      item: { ...item, type: "page" },
+      targetFolderId: ROOT_FOLDER_ID,
       projectId,
       conflictResolution,
       rootStyleConflictResolution,
     },
   });
-  const newPageId = result?.result.pageId;
+  const newPageId = result?.result.id;
   if (newPageId) {
     selectPage(newPageId);
   }
 };
 
-type TemplateData = {
-  title?: string;
-  thumbnailAsset?: Asset;
-  pageId: string;
-  rootInstanceId: string;
-};
-
-const getTemplatesDataByCategory = (
-  data?: WebstudioData
-): Map<string, Array<TemplateData>> => {
-  if (data === undefined) {
-    return new Map();
+const getThumbnail = (
+  { page, rootFragment, bodyFragment }: PageTransferData,
+  sourceOrigin: string | undefined
+) => {
+  const assets = new Map(
+    [...rootFragment.assets, ...bodyFragment.assets].map((asset) => [
+      asset.id,
+      asset,
+    ])
+  );
+  const asset =
+    assets.get(page.marketplace?.thumbnailAssetId ?? "") ??
+    assets.get(page.meta.socialImageAssetId ?? "");
+  if (asset === undefined || sourceOrigin === undefined) {
+    return asset;
   }
-  const pages = getAllPages(data.pages)
-    .filter((page) => page.marketplace?.include)
-    .map((page) => {
-      // category can be empty string
-      const category = page.marketplace?.category || "Pages";
-      const thumbnailAsset =
-        data.assets.get(page.marketplace?.thumbnailAssetId ?? "") ??
-        data.assets.get(page.meta.socialImageAssetId ?? "");
-      return {
-        category,
-        title: page.name,
-        thumbnailAsset,
-        pageId: page.id,
-        rootInstanceId: page.rootInstanceId,
-      };
-    });
-  return mapGroupBy(pages, (page) => page.category);
+  return getRemoteThumbnailUrl(sourceOrigin, asset.name);
 };
 
 export const Templates = ({
-  name,
-  projectId,
-  productCategory,
-  authorizationToken,
-  data,
+  item: { name, projectId, category: productCategory, ...item },
+  pages,
   onOpenChange,
 }: {
-  name: string;
-  projectId: string;
-  productCategory: MarketplaceProduct["category"];
-  authorizationToken: MarketplaceOverviewItem["authorizationToken"];
-  data: WebstudioData;
+  item: MarketplaceOverviewItem;
+  pages: PageTransferData[];
   onOpenChange: (isOpen: boolean) => void;
 }) => {
-  const templatesDataByCategory = useMemo(
-    () => getTemplatesDataByCategory(data),
-    [data]
+  const { authorizationToken, sourceOrigin } = item;
+  const [insertingPageId, setInsertingPageId] = useState<Page["id"]>();
+  const pagesByCategory = useMemo(
+    // category can be empty string
+    () =>
+      mapGroupBy(pages, ({ page }) => page.marketplace?.category || "Pages"),
+    [pages]
   );
 
-  if (templatesDataByCategory === undefined || data === undefined) {
-    return;
-  }
+  const insert = async (page: PageTransferData) => {
+    if (insertingPageId !== undefined) {
+      return;
+    }
+    setInsertingPageId(page.page.id);
+    try {
+      await (productCategory === "sectionTemplates"
+        ? insertSection(page, sourceOrigin)
+        : insertPage(page, sourceOrigin));
+    } catch (error) {
+      builderApi.toast.error(
+        error instanceof Error
+          ? error.message
+          : "The template could not be inserted."
+      );
+    } finally {
+      setInsertingPageId(undefined);
+    }
+  };
 
   const hasAuthToken = authorizationToken != null;
 
@@ -205,78 +256,71 @@ export const Templates = ({
         >
           {name}
         </Button>
-        <Tooltip
-          content={
-            hasAuthToken
-              ? undefined
-              : 'The project does not have a shared link with "View" permission.'
-          }
-        >
-          <Link
-            underline="none"
-            href={
+        {sourceOrigin === undefined && (
+          <Tooltip
+            content={
               hasAuthToken
-                ? builderUrl({
-                    projectId: projectId,
-                    origin: location.origin,
-                    authToken: authorizationToken,
-                  })
-                : undefined
+                ? undefined
+                : 'The project does not have a shared link with "View" permission.'
             }
-            target="_blank"
-            aria-label="Open project in new tab"
-            aria-disabled={hasAuthToken ? undefined : "true"}
           >
-            <ExternalLinkIcon />
-          </Link>
-        </Tooltip>
+            <Link
+              underline="none"
+              href={
+                hasAuthToken
+                  ? builderUrl({
+                      projectId: projectId,
+                      origin: location.origin,
+                      authToken: authorizationToken,
+                    })
+                  : undefined
+              }
+              target="_blank"
+              aria-label="Open project in new tab"
+              aria-disabled={hasAuthToken ? undefined : "true"}
+            >
+              <ExternalLinkIcon />
+            </Link>
+          </Tooltip>
+        )}
       </PanelContent>
       <Separator />
       <ScrollArea>
-        {Array.from(templatesDataByCategory.keys())
+        {pages.length === 0 && (
+          <PanelContent>
+            <Text color="subtle">
+              No page of this project is included in the marketplace. Choose
+              them in the page settings, then publish the project.
+            </Text>
+          </PanelContent>
+        )}
+        {Array.from(pagesByCategory.keys())
           .sort()
           .map((category) => {
             return (
               <CollapsibleSection label={category} key={category} fullWidth>
                 <List asChild>
                   <Flex direction="column">
-                    {templatesDataByCategory
-                      .get(category)
-                      ?.map((templateData, index) => {
-                        return (
-                          <ListItem
-                            asChild
-                            key={templateData.rootInstanceId}
-                            index={index}
-                            onSelect={() => {
-                              if (productCategory === "sectionTemplates") {
-                                insertSection({
-                                  data,
-                                  instanceId: templateData.rootInstanceId,
-                                }).catch(() => {
-                                  // User cancelled conflict dialog
-                                });
-                              }
-                              if (
-                                productCategory === "pageTemplates" ||
-                                productCategory === "integrationTemplates"
-                              ) {
-                                insertPage({
-                                  data,
-                                  pageId: templateData.pageId,
-                                }).catch(() => {
-                                  // User cancelled conflict dialog
-                                });
-                              }
-                            }}
-                          >
-                            <Card
-                              title={templateData.title}
-                              image={templateData.thumbnailAsset}
-                            />
-                          </ListItem>
-                        );
-                      })}
+                    {pagesByCategory.get(category)?.map((page, index) => {
+                      return (
+                        <ListItem
+                          asChild
+                          key={page.page.id}
+                          index={index}
+                          onSelect={() => void insert(page)}
+                        >
+                          <Card
+                            title={page.page.name}
+                            image={getThumbnail(page, sourceOrigin)}
+                            state={
+                              insertingPageId === page.page.id
+                                ? "loading"
+                                : undefined
+                            }
+                          />
+                        </ListItem>
+                      );
+                    })}
                   </Flex>
                 </List>
               </CollapsibleSection>

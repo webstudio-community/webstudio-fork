@@ -8,10 +8,7 @@ import {
   type AuthPermit,
   getProjectPlanFeatures,
 } from "@webstudio-is/trpc-interface/index.server";
-import {
-  loadById,
-  setMarketplaceApprovalStatus,
-} from "@webstudio-is/project/index.server";
+import { loadById } from "@webstudio-is/project/index.server";
 import { loadDevBuildByProjectId } from "@webstudio-is/project-build/server";
 import { singlePlayerVersionMismatchError } from "@webstudio-is/project/build-patch-core.server";
 import {
@@ -101,6 +98,10 @@ import {
   executeApiRuntimeOperation,
 } from "./api-runtime.server";
 import { createAssetClient } from "../shared/asset-client";
+import {
+  marketplaceSharing,
+  setListing,
+} from "../shared/marketplace/listing.server";
 import { previewProjectAssetQuery } from "./asset-query-preview.server";
 import { simulateFormSubmission } from "./simulate-form.server";
 import { publishConfiguredIssueReport } from "./github-issue-report.server";
@@ -924,15 +925,15 @@ export const apiRouter = router({
             "Complete the marketplace product metadata before submitting it for review"
           );
         }
-        const project = await setMarketplaceApprovalStatus(
+        const { publicStatus } = await setListing(
           {
             projectId: input.projectId,
-            marketplaceApprovalStatus: "PENDING",
+            visibility: marketplaceSharing === "public" ? "public" : "instance",
           },
           ctx
         );
         return {
-          marketplaceApprovalStatus: project.marketplaceApprovalStatus,
+          marketplaceApprovalStatus: publicStatus ?? ("APPROVED" as const),
         };
       },
       {
