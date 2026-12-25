@@ -3,12 +3,13 @@ name: Verify standalone deploy
 # Checks that every bare import of the compiled server bundle resolves from the
 # `pnpm --prod deploy` output: a transitive-only dependency gets no top-level
 # symlink and crashes at runtime with ERR_MODULE_NOT_FOUND.
-# docker-publish.yml only publishes after this passes on develop.
+# docker-publish.yml only publishes after this passes on develop or release.
 
 on:
   push:
     branches:
       - develop
+      - release
   pull_request:
     branches:
       - develop
