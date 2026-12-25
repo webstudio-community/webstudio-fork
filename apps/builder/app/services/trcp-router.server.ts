@@ -10,15 +10,23 @@ import { logoutRouter } from "./logout-router.server";
 import { notificationRouter } from "./notification-router.server";
 import { workspaceRouter } from "./workspace-router.server";
 import { buildRouter } from "./build-router.server";
+import { assetTrashRouter } from "./asset-trash-router.server";
+import { projectTrashRouter } from "./project-trash-router.server";
+import { scheduleTrashCleanup } from "./trash-cleanup.server";
 import { apiRouter } from "./api-router.server";
+
+// The server has no startup hook, but it loads every route when it starts.
+scheduleTrashCleanup();
 
 export const appRouter = router({
   api: apiRouter,
+  assetTrash: assetTrashRouter,
   build: buildRouter,
   user: userRouter,
   marketplace: marketplaceRouter,
   domain: domainRouter,
   project: projectRouter,
+  projectTrash: projectTrashRouter,
   workspace: workspaceRouter,
   notification: notificationRouter,
   authorizationToken: authorizationTokenRouter,

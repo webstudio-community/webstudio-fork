@@ -19,6 +19,7 @@ import {
   BrushCleaningIcon,
   PlusIcon,
   SettingsIcon,
+  TrashIcon,
 } from "@webstudio-is/icons";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
@@ -37,6 +38,7 @@ import {
   useContentCollections,
   type ContentCollection,
 } from "~/builder/shared/assets";
+import { openAssetTrashDialog } from "~/builder/shared/asset-manager/asset-trash-dialog";
 import { openDeleteUnusedAssetsDialog } from "~/builder/shared/asset-manager/delete-unused-assets";
 import {
   CreateAssetFolderDialog,
@@ -316,6 +318,15 @@ export const AssetsPanel = ({
                 onClick={openDeleteUnusedAssetsDialog}
               >
                 <BrushCleaningIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip content="Deleted assets">
+              <IconButton
+                disabled={authPermit === "view"}
+                aria-label="Deleted assets"
+                onClick={openAssetTrashDialog}
+              >
+                <TrashIcon />
               </IconButton>
             </Tooltip>
             <DropdownMenu>
