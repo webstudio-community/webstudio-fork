@@ -23,7 +23,7 @@ jobs:
        startsWith(github.event.workflow_run.head_branch, 'sync/rebase-'))
     runs-on: ubuntu-24.04
     permissions:
-      actions: read
+      actions: write
       contents: write
       pull-requests: write
       issues: write
@@ -115,6 +115,19 @@ jobs:
                 "Resolved by $BRANCH (PR #$PR): $CI_NOTE, develop promoted to $HEAD_SHA. Backup tag: $TAG."
             done ;;
           esac
+
+      # A sync moves release too, unless PRs merged since the last release still
+      # need a manual test.
+      - name: Promote to release once CI is green
+        if: startsWith(env.BRANCH, 'sync/rebase-') && env.RESULT == 'promoted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet origin/release "$TAG" -- . ':!.github' ':!*.md'; then
+            gh workflow run promote-release.yml --ref develop -f sha="$HEAD_SHA"
+          else
+            echo "develop has changes that are not released: release will not move." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # The single report mail, once the outcome is known.
       - name: Send final sync report

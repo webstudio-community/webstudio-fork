@@ -62,6 +62,7 @@ jobs:
     if: needs.sync-main.outputs.has_new_commits == 'true' || needs.sync-main.outputs.develop_needs_rebase == 'true'
     runs-on: ubuntu-24.04
     permissions:
+      actions: write
       contents: write
       issues: write
     steps:
@@ -82,6 +83,16 @@ jobs:
           git tag "$TAG" origin/develop
           git push origin "$TAG"
           echo "backup tag: $TAG"
+
+      # PRs merged since the last release still need a manual test.
+      - name: Check that release has everything develop had
+        id: release
+        run: |
+          if git diff --quiet origin/release origin/develop -- . ':!.github' ':!*.md'; then
+            echo "up_to_date=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "develop has changes that are not released: release will not move." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Rebase develop onto main
         id: rebase
@@ -165,6 +176,12 @@ jobs:
             git commit -am "chore(fixtures): re-stamp bundleVersion for fork schema"
             git push origin develop
           fi
+
+      - name: Promote to release once CI is green
+        if: steps.rebase.outcome == 'success' && steps.release.outputs.up_to_date == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run promote-release.yml --ref develop -f sha="$(git rev-parse HEAD)"
 
       - name: Open issue on rebase failure
         if: steps.rebase.outcome == 'failure'

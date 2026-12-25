@@ -2,6 +2,7 @@ name: Promote release
 
 # Moves release to a tested develop commit, which publishes builder:latest.
 # develop is rebased at every upstream sync, so release can't be merged into.
+# Also started after a sync when release had nothing left to test.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +22,7 @@ jobs:
   promote:
     name: Promote develop to release
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     permissions:
       actions: read
       contents: read
@@ -44,8 +46,14 @@ jobs:
 
           if [ "$IGNORE_CI" != true ]; then
             for WORKFLOW in main.yml verify-standalone-deps.yml; do
-              CONCLUSION=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&event=push&per_page=1" \
-                --jq '.workflow_runs[0].conclusion // "missing or running"')
+              while
+                CONCLUSION=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&event=push&per_page=1" \
+                  --jq '.workflow_runs[0].conclusion // "missing or running"')
+                [ "$CONCLUSION" = "missing or running" ]
+              do
+                echo "Waiting for $WORKFLOW on $SHA."
+                sleep 60
+              done
               [ "$CONCLUSION" = success ] \
                 || { echo "::error::$WORKFLOW is not green on $SHA: $CONCLUSION."; exit 1; }
             done
