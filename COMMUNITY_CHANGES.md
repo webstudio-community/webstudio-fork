@@ -19,6 +19,7 @@ every sync. `release` is the last `develop` commit promoted after testing:
 14. `fix(project): close unterminated JSDoc comment in softDeleteProject` — unclosed JSDoc swallowed `softDeleteProject`
 15. `feat(self-host): accounts, invitations and plan management` — `ADMIN_EMAIL` / `ADMIN_PASSWORD`, `SIGNUP_MODE`, password accounts with SMTP invitations and resets, `/admin` for users and plans, revocable sessions; writes upstream `Product` / `TransactionLog`
 16. `feat(self-host): send form emails through SMTP` — SSR sites post form emails to the builder (`/rest/form-email`) with a per-project token; previews use the same mail server
+17. `feat(assets): trash for deleted assets` — trash in the Assets panel, the dashboard and `/admin`, for deleted projects too; restore with the original id, daily erasure from the database and storage after 30 days, with the published files no project claims (`ASSET_TRASH_CLEANUP=on|dry-run|off`)
 
 > **Maintainers**: new PRs are squash-merged on `develop`, then folded into the
 > relevant patch (or added as a new one, updating this list) at the next

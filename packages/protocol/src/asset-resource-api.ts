@@ -192,6 +192,7 @@ const assetUploadTicket = z.discriminatedUnion("deduplicated", [
     name: z.string().min(1),
     deduplicated: z.literal(true),
     asset,
+    restored: z.literal(true).optional(),
   }),
 ]);
 
