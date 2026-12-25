@@ -1,10 +1,39 @@
 import { z } from "zod";
 
+// Docker Compose passes unset variables as empty strings.
+const emptyAsUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const optionalEmail = z.preprocess(
+  emptyAsUndefined,
+  z.string().trim().toLowerCase().optional()
+);
+
+const optionalString = z.preprocess(emptyAsUndefined, z.string().optional());
+
 const environment = z.object({
   // Authentication
   DEV_LOGIN: z.string().optional(),
   DEV_LOGIN_EMAIL: z.string().optional(),
   USER_PLAN: z.string().optional(),
+  // Falls back to AUTH_SECRET
+  DEV_LOGIN_PASSWORD: optionalString,
+  // Owner of the instance: every feature and access to /admin
+  ADMIN_EMAIL: optionalEmail,
+  // closed: only the admin and invited users can log in
+  SIGNUP_MODE: z.preprocess(
+    emptyAsUndefined,
+    z.enum(["closed", "open"]).default("closed")
+  ),
+  SMTP_HOST: optionalString,
+  SMTP_PORT: z.preprocess(
+    emptyAsUndefined,
+    z.coerce.number().int().positive().default(587)
+  ),
+  SMTP_USER: optionalString,
+  SMTP_PASSWORD: optionalString,
+  // Defaults to ADMIN_EMAIL
+  SMTP_FROM: optionalString,
   GH_CLIENT_ID: z.string().optional(),
   GH_CLIENT_SECRET: z.string().optional(),
   GITHUB_ISSUE_REPORT_APP_ID: z.string().optional(),
@@ -103,6 +132,14 @@ const rawEnv = {
   DEV_LOGIN: process.env.DEV_LOGIN,
   DEV_LOGIN_EMAIL: process.env.DEV_LOGIN_EMAIL,
   USER_PLAN: process.env.USER_PLAN,
+  DEV_LOGIN_PASSWORD: process.env.DEV_LOGIN_PASSWORD,
+  ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+  SIGNUP_MODE: process.env.SIGNUP_MODE,
+  SMTP_HOST: process.env.SMTP_HOST,
+  SMTP_PORT: process.env.SMTP_PORT,
+  SMTP_USER: process.env.SMTP_USER,
+  SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+  SMTP_FROM: process.env.SMTP_FROM,
   GH_CLIENT_ID: process.env.GH_CLIENT_ID,
   GH_CLIENT_SECRET: process.env.GH_CLIENT_SECRET,
   GITHUB_ISSUE_REPORT_APP_ID: process.env.GITHUB_ISSUE_REPORT_APP_ID,

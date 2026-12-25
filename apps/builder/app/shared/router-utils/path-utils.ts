@@ -111,6 +111,11 @@ export const loginPath = (params: {
   returnTo?: string;
 }) => `/login${searchParams(params)}`;
 
+export const passwordLinkRequestPath = (mode: "signup" | "reset") =>
+  `/login/email${searchParams({ mode })}`;
+
+export const adminPath = () => "/admin";
+
 export const logoutPath = () => "/logout";
 export const restLogoutPath = () => "/dashboard-logout";
 
@@ -133,7 +138,7 @@ export const authCallbackPath = ({
 export const authPath = ({
   provider,
 }: {
-  provider: "google" | "github" | "dev";
+  provider: "google" | "github" | "dev" | "password";
 }) => `/auth/${provider}`;
 
 export const restAssetsUploadPath = ({

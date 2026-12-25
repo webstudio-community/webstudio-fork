@@ -12,6 +12,14 @@ import { builderAuthenticator } from "./builder-auth.server";
 import { staticEnv } from "~/env/env.static.server";
 import type { SessionData } from "./auth.server.utils";
 import { createContext } from "~/shared/context.server";
+import {
+  authorizeLogin,
+  completeLogin,
+  loginWithPassword,
+} from "./accounts.server";
+import { adminEmail, isAccountsEnabled } from "./accounts-config.server";
+import { createRateLimit } from "./rate-limit.server";
+import { isSessionActive } from "./session-status.server";
 
 const transformRefToAlias = (input: string) => {
   const rawAlias = input.endsWith(".staging") ? input.slice(0, -8) : input;
@@ -31,6 +39,10 @@ export const callbackOrigin =
       ? `https://${transformRefToAlias(staticEnv.GITHUB_REF_NAME ?? "main")}.${env.DEPLOYMENT_ENVIRONMENT}.webstudio.is`
       : `https://wstd.dev:${env.PORT || 5173}`;
 
+/** Links sent by email must not depend on the Host header of a request. */
+export const publicOrigin = new URL(env.DEPLOYMENT_URL ?? callbackOrigin)
+  .origin;
+
 const strategyCallback = async ({
   profile,
   request,
@@ -41,7 +53,20 @@ const strategyCallback = async ({
   const context = await createContext(request);
 
   try {
-    const user = await db.user.createOrLoginWithOAuth(context, profile);
+    const profileEmail = profile.emails?.[0]?.value;
+    if (
+      profileEmail === undefined ||
+      (profile.provider === "google" &&
+        (profile as GoogleProfile)._json.email_verified === false)
+    ) {
+      throw new Error("Your account has no verified email address.");
+    }
+    const email = await authorizeLogin(profileEmail, context);
+    const user = await db.user.createOrLoginWithOAuth(context, {
+      ...profile,
+      emails: [{ value: email }],
+    });
+    await completeLogin(user, context);
     return { userId: user.id, createdAt: Date.now() };
   } catch (error) {
     if (error instanceof Error) {
@@ -86,6 +111,46 @@ if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
   authenticator.use(google, "google");
 }
 
+if (isAccountsEnabled) {
+  authenticator.use(
+    new FormStrategy(async ({ form, request }) => {
+      const user = await loginWithPassword(
+        {
+          email: String(form.get("email") ?? ""),
+          password: String(form.get("password") ?? ""),
+        },
+        await createContext(request)
+      );
+      return { userId: user.id, createdAt: Date.now() };
+    }),
+    "password"
+  );
+}
+
+const devLoginSecret = env.DEV_LOGIN_PASSWORD ?? env.AUTH_SECRET;
+const devLoginLimit = createRateLimit({ limit: 10, windowMs: 60 * 1000 });
+
+if (
+  env.DEV_LOGIN === "true" &&
+  env.DEPLOYMENT_ENVIRONMENT === "production" &&
+  env.DEV_LOGIN_PASSWORD === undefined
+) {
+  console.warn(
+    "DEV_LOGIN uses AUTH_SECRET as its password. Set DEV_LOGIN_PASSWORD to keep the session key private."
+  );
+}
+
+/** With an owner, or in production, the secret only opens the owner account. */
+const getDevLoginEmail = (requestedEmail: string) => {
+  if (adminEmail !== undefined) {
+    return adminEmail;
+  }
+  if (env.DEPLOYMENT_ENVIRONMENT === "production") {
+    throw new Error("Set ADMIN_EMAIL to use the secret login.");
+  }
+  return requestedEmail;
+};
+
 if (env.DEV_LOGIN === "true") {
   authenticator.use(
     new FormStrategy(async ({ form, request }) => {
@@ -96,9 +161,10 @@ if (env.DEV_LOGIN === "true") {
       }
 
       const emailValue = form.get("email");
-      const [secretFromField, emailFromSecret] = secretValue
-        .toString()
-        .split(":");
+      const [secretFromField, emailFromSecret] =
+        secretValue === devLoginSecret
+          ? [secretValue]
+          : secretValue.toString().split(":");
       const secret = secretFromField;
       const email =
         emailValue != null && emailValue.toString().trim() !== ""
@@ -107,11 +173,24 @@ if (env.DEV_LOGIN === "true") {
             env.DEV_LOGIN_EMAIL ||
             "hello@webstudio.is";
 
-      if (secret === env.AUTH_SECRET) {
+      if (devLoginLimit.consume("dev") === false) {
+        throw new Error("Too many attempts. Try again in a minute.");
+      }
+
+      if (devLoginSecret !== undefined && secret === devLoginSecret) {
+        devLoginLimit.reset("dev");
         try {
           const context = await createContext(request);
 
-          const user = await db.user.createOrLoginWithDev(context, email);
+          const loginEmail = getDevLoginEmail(email);
+          const existingEmail = isAccountsEnabled
+            ? await authorizeLogin(loginEmail, context)
+            : loginEmail;
+          const user = await db.user.createOrLoginWithDev(
+            context,
+            existingEmail
+          );
+          await completeLogin(user, context);
           return {
             userId: user.id,
             createdAt: Date.now(),
@@ -135,10 +214,15 @@ if (env.DEV_LOGIN === "true") {
   );
 }
 
-export const findAuthenticatedUser = async (request: Request) => {
-  const user = isBuilder(request)
+export const getActiveSession = async (request: Request) => {
+  const session = isBuilder(request)
     ? await builderAuthenticator.isAuthenticated(request)
     : await authenticator.isAuthenticated(request);
+  return session !== null && (await isSessionActive(session)) ? session : null;
+};
+
+export const findAuthenticatedUser = async (request: Request) => {
+  const user = await getActiveSession(request);
 
   if (user == null) {
     return null;

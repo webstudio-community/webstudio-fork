@@ -17,6 +17,7 @@ every sync:
 12. `feat(self-host): implement BACKUP_RETENTION for automatic backup cleanup` — `BACKUP_RETENTION` cleanup of old published builds after each publish
 13. `fix: preview animations in the canvas without the private submodule` — canvas aliases the animation entry to the upstream npm build when the private submodule is absent
 14. `fix(project): close unterminated JSDoc comment in softDeleteProject` — unclosed JSDoc swallowed `softDeleteProject`
+15. `feat(self-host): accounts, invitations and plan management` — `ADMIN_EMAIL`, `SIGNUP_MODE`, password accounts with SMTP invitations and resets, `/admin` for users and plans, revocable sessions; writes upstream `Product` / `TransactionLog`
 
 > **Maintainers**: new PRs are squash-merged on `develop`, then folded into the
 > relevant patch (or added as a new one, updating this list) at the next

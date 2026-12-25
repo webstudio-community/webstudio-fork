@@ -10,6 +10,7 @@ import {
 import { GithubIcon, GoogleIcon, WebstudioIcon } from "@webstudio-is/icons";
 import { Form } from "@remix-run/react";
 import { authPath } from "~/shared/router-utils";
+import { PasswordLogin } from "./password-forms";
 import { SecretLogin } from "./secret-login";
 
 export type LoginProps = {
@@ -18,6 +19,9 @@ export type LoginProps = {
   isGoogleEnabled?: boolean;
   isSecretLoginEnabled?: boolean;
   devPlanNames?: string[];
+  isPasswordEnabled?: boolean;
+  isSignupEnabled?: boolean;
+  isPasswordResetEnabled?: boolean;
 };
 
 export const Login = ({
@@ -26,6 +30,9 @@ export const Login = ({
   isGoogleEnabled,
   isSecretLoginEnabled,
   devPlanNames,
+  isPasswordEnabled,
+  isSignupEnabled,
+  isPasswordResetEnabled,
 }: LoginProps) => {
   return (
     <Flex
@@ -56,6 +63,12 @@ export const Login = ({
 
         <TooltipProvider>
           <Flex direction="column" gap="3" css={{ width: "100%" }}>
+            {isPasswordEnabled && (
+              <PasswordLogin
+                isSignupEnabled={isSignupEnabled}
+                isPasswordResetEnabled={isPasswordResetEnabled}
+              />
+            )}
             <Form method="post" style={{ display: "contents" }}>
               <Button
                 disabled={isGoogleEnabled === false}
@@ -80,7 +93,10 @@ export const Login = ({
               </Button>
             </Form>
             {isSecretLoginEnabled && (
-              <SecretLogin devPlanNames={devPlanNames} />
+              <SecretLogin
+                devPlanNames={devPlanNames}
+                isOwnerOnly={isPasswordEnabled}
+              />
             )}
           </Flex>
         </TooltipProvider>

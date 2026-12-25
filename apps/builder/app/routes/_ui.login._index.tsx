@@ -6,6 +6,11 @@ import {
 } from "@remix-run/server-runtime";
 import { useLoaderData, type MetaFunction } from "@remix-run/react";
 import { findAuthenticatedUser } from "~/services/auth.server";
+import {
+  isAccountsEnabled,
+  isSignupOpen,
+  smtpConfig,
+} from "~/services/accounts-config.server";
 import env from "~/env/env.server";
 import type { LoginProps } from "~/auth/index.client";
 import { parsePlansEnv } from "@webstudio-is/plans";
@@ -99,6 +104,10 @@ export const loader = async ({
       isGoogleEnabled: Boolean(
         env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ),
+      isPasswordEnabled: isAccountsEnabled,
+      isSignupEnabled:
+        isAccountsEnabled && isSignupOpen && smtpConfig !== undefined,
+      isPasswordResetEnabled: isAccountsEnabled && smtpConfig !== undefined,
     },
     { headers }
   );
