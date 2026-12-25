@@ -67,7 +67,6 @@ import {
 } from "~/shared/sync/data-stores";
 import { setActiveSidebarPanel } from "../../shared/nano-states";
 import { Domains } from "./domains";
-import { CopyToClipboard } from "~/shared/copy-to-clipboard";
 import { CollapsibleDomainSection } from "./collapsible-domain-section";
 import {
   ActivityIcon,
