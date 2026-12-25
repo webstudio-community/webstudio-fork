@@ -243,6 +243,16 @@ test("reinstalls only when a dependency changes", async () => {
   assert.equal(await countInstalls(), 2);
 });
 
+test("installs the vike version of the template", async () => {
+  await write("package.json", `{"dependencies":{"vike":"0.4.267-commit-x"}}`);
+  await publish("vike.1");
+  assert.equal(await waitForStatus("vike.1"), "PUBLISHED");
+  const pkg = JSON.parse(
+    await readFile(join(root, "work/vike/package.json"), "utf8")
+  );
+  assert.equal(pkg.dependencies.vike, "0.4.267-commit-x");
+});
+
 test("keeps the site online when a switch to SSR fails", async () => {
   await publish("switched.1");
   assert.equal(await waitForStatus("switched.1"), "PUBLISHED");
