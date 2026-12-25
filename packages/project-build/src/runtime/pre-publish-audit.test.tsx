@@ -702,9 +702,10 @@ const auditForm = ({
   action?: Partial<Prop>;
   renderMode?: "ssg" | "ssr";
 }) => {
+  const Form = createTemplateComponentFixture(component);
   const { instances, props } = renderData(
     <Body ws:id="body">
-      <ws.element ws:id="form" ws:component={component} />
+      <Form ws:id="form" />
     </Body>
   );
   if (action !== undefined) {
