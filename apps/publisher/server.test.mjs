@@ -81,12 +81,13 @@ const visit = (host, path = "/") =>
       .end();
   });
 
-const publish = async (buildId, renderMode = "ssg") => {
+const publish = async (buildId, renderMode = "ssg", target = {}) => {
   const response = await api("/publish", {
     buildId,
     builderOrigin: "http://builder",
     renderMode,
     host: "local",
+    ...target,
   });
   assert.equal(response.status, 200);
 };
@@ -156,6 +157,7 @@ fi
         WORK_DIR: join(root, "work"),
         BUILDER_INTERNAL_URL: `http://127.0.0.1:${BUILDER_PORT}`,
         TRPC_SERVER_API_TOKEN: TOKEN,
+        REGISTRY_URL: "registry.test",
       },
     }
   );
@@ -252,4 +254,23 @@ test("keeps the site online when a switch to SSR fails", async () => {
 test("stops proxying an unpublished Cloudflare site", async () => {
   assert.equal((await api("/unpublish", { domain: "pages-site" })).status, 200);
   assert.equal((await visit("pages-site")).status, 404);
+});
+
+test("refuses a Coolify webhook on an internal host", async () => {
+  for (const [index, host] of [
+    "traefik",
+    "traefik.",
+    "[::1]",
+    "[::ffff:10.0.0.1]",
+    "127.0.0.1",
+  ].entries()) {
+    const buildId = `webhook.${index}`;
+    await publish(buildId, "ssg", {
+      host: "coolify",
+      coolifyWebhookUrl: `https://${host}/deploy`,
+    });
+    assert.equal(await waitForStatus(buildId), "FAILED");
+  }
+  // Refused before the build.
+  assert.deepEqual(await readCalls("webhook"), []);
 });

@@ -784,43 +784,7 @@ const publishBuildCloudflare = async ({ buildId }) => {
   const workDir = join(WORK_DIR, domain);
   await mkdir(workDir, { recursive: true });
 
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   const stateFile = join(workDir, "state.json");
   const prevState = await readSiteState(domain);
@@ -885,43 +849,7 @@ const publishBuildCloudflare = async ({ buildId }) => {
 // Shared by every SSG pipeline. Rewrites the internal origin in og:url and
 // sitemaps to publicOrigin and makes og:image absolute. Returns the dist dir.
 const buildSsgOutput = async ({ buildId, domain, workDir, publicOrigin }) => {
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   log(`Syncing build data for ${domain}...`);
   await run(
@@ -1198,43 +1126,7 @@ const buildDockerImage = async ({
   imageTag,
   hostnames = [],
 }) => {
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   // A previous ssg:coolify .dockerignore would exclude files COPY needs.
   await rm(join(workDir, ".dockerignore"), { force: true });
@@ -1353,43 +1245,7 @@ const publishBuildSsr = async ({ buildId, formEmail }) => {
   const workDir = join(WORK_DIR, domain);
   await mkdir(workDir, { recursive: true });
 
-  const run = async (cmd, extraEnv = {}, stage = "build") => {
-    const redactedCmd = redactSecrets(cmd);
-    log(`  $ ${redactedCmd}`);
-    recordLogLine(buildId, stage, `$ ${redactedCmd}`);
-    markStage(buildId, cmd);
-    try {
-      const { stdout, stderr } = await execAsync(cmd, {
-        cwd: workDir,
-        maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, ...extraEnv },
-      });
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-    } catch (err) {
-      const stdout = err.stdout || "";
-      const stderr = err.stderr || "";
-      if (stdout) {
-        const trimmedOut = redactSecrets(stdout.trim());
-        log(`  stdout: ${trimmedOut}`);
-        recordLogLine(buildId, stage, trimmedOut);
-      }
-      if (stderr) {
-        const trimmedErr = redactSecrets(stderr.trim());
-        log(`  stderr: ${trimmedErr}`);
-        recordLogLine(buildId, stage, trimmedErr);
-      }
-      throw err;
-    }
-  };
+  const run = runInWorkDir(workDir, buildId);
 
   const prevState = await readSiteState(domain);
   const previousContainer =
@@ -1559,7 +1415,8 @@ const isSafeWebhookUrl = (value) => {
     /^192\.168\./.test(host) === false &&
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) === false &&
     host !== "0.0.0.0" &&
-    host !== "::1"
+    // Docker service names have no dot; IPv6 literals keep their brackets.
+    /\.[a-z0-9-]+$/.test(host)
   );
 };
 
@@ -1640,6 +1497,8 @@ const deployImageToCoolify = async ({
   log(`Triggering Coolify deploy webhook...`);
   const response = await fetch(coolifyWebhookUrl, {
     method: "POST",
+    // A redirect could lead to an internal host.
+    redirect: "error",
     headers: coolifyWebhookToken
       ? { Authorization: `Bearer ${coolifyWebhookToken}` }
       : {},
