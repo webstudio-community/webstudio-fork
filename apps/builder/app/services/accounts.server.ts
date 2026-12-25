@@ -92,21 +92,27 @@ export const completeLogin = async (
 };
 
 export const loginWithPassword = async (
-  { email, password }: { email: string; password: string },
+  {
+    email,
+    password,
+    ip = "",
+  }: { email: string; password: string; ip?: string },
   context: AppContext
 ) => {
-  const limitKey = normalizeEmail(email);
+  const normalizedEmail = normalizeEmail(email);
+  // Per address, so that nobody else can lock an account.
+  const limitKey = `${ip} ${normalizedEmail}`;
   if (loginLimit.consume(limitKey) === false) {
     throw new Error("Too many attempts. Try again in 15 minutes.");
   }
-  if (isAdminEmail(limitKey) && adminPassword !== undefined) {
+  if (isAdminEmail(normalizedEmail) && adminPassword !== undefined) {
     if (isSamePassword(password, adminPassword) === false) {
       throw new Error("Email or password is incorrect.");
     }
     loginLimit.reset(limitKey);
     const admin = await createOrLoginWithEmail(
       context,
-      await authorizeLogin(limitKey, context)
+      await authorizeLogin(normalizedEmail, context)
     );
     await completeLogin(admin, context);
     return admin;
