@@ -53,3 +53,17 @@ export const setNoStoreToRedirect = (response: Response) => {
 
   return response;
 };
+
+/**
+ * The CSRF token depends on the session and is only read on a page load,
+ * so a client-side navigation after signing in keeps an invalid token.
+ */
+export const setReloadToRedirect = (response: Response) => {
+  if (isRedirectResponse(response)) {
+    const newResponse = new Response(response.body, response);
+    newResponse.headers.set("X-Remix-Reload-Document", "true");
+    return newResponse;
+  }
+
+  return response;
+};
