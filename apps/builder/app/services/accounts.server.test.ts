@@ -134,12 +134,13 @@ describe("loginWithPassword", () => {
 
   test("stops after ten failures", async () => {
     mockUser(undefined);
-    const attempt = () =>
-      loginWithPassword({ email: "d@example.com", password: "x" }, context);
+    const attempt = (ip = "192.0.2.1") =>
+      loginWithPassword({ email: "d@example.com", password: "x", ip }, context);
     for (let index = 0; index < 10; index += 1) {
       await expect(attempt()).rejects.toThrow("incorrect");
     }
     await expect(attempt()).rejects.toThrow("Too many attempts");
+    await expect(attempt("192.0.2.2")).rejects.toThrow("incorrect");
   });
 });
 

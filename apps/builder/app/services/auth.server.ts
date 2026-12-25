@@ -115,6 +115,10 @@ if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
   authenticator.use(google, "google");
 }
 
+// The last entry is set by our own reverse proxy: clients can forge the others.
+const getClientIp = (request: Request) =>
+  request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+
 if (isAccountsEnabled) {
   authenticator.use(
     new FormStrategy(async ({ form, request }) => {
@@ -122,6 +126,7 @@ if (isAccountsEnabled) {
         {
           email: String(form.get("email") ?? ""),
           password: String(form.get("password") ?? ""),
+          ip: getClientIp(request),
         },
         await createContext(request)
       );
