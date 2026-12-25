@@ -14,7 +14,6 @@ import {
   defaultEmailSubject,
 } from "@webstudio-is/sdk";
 import {
-  createCloudflareManagedFormEmailSenderWithUrl,
   getManagedFormFailure,
   handleManagedFormSubmission,
   readFormDataWithLimit,
@@ -28,6 +27,7 @@ import { getDeniedResourceHostnames } from "@webstudio-is/sdk/protected-resource
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
 import { checkCsrf } from "~/services/csrf-session.server";
 import { privateNoStoreResponseHeaders } from "~/services/cache-control.server";
+import { createFormEmailSender } from "~/services/form-email.server";
 import { createContext } from "~/shared/context.server";
 import { getUserById } from "~/shared/db/user.server";
 import env from "~/env/env.server";
@@ -228,13 +228,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         return getGraph(id, values);
       },
       trustedIp: request.headers.get("cf-connecting-ip") ?? undefined,
-      createEmailSender: (data) =>
-        createCloudflareManagedFormEmailSenderWithUrl(
-          env.EMAIL_SERVICE_URL,
-          env.TRPC_SERVER_API_TOKEN,
-          data,
-          projectId
-        ),
+      createEmailSender: (data) => createFormEmailSender(data, projectId),
       validateEmail: validateCloudflareManagedFormEmail,
       resourceFetch,
       onResourceExchange: async (resourceId, exchange) => {

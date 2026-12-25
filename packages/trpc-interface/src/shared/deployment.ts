@@ -103,6 +103,7 @@ export const deploymentRouter = router({
             host: input.host,
             coolifyWebhookUrl: input.coolifyWebhookUrl,
             coolifyWebhookToken: input.coolifyWebhookToken,
+            formEmail: input.formEmail,
             destination: input.destination,
           }),
         });

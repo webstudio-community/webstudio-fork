@@ -49,6 +49,18 @@ export const domainRouter = router({
     }
   }),
 
+  formEmailAccess: procedure
+    .input(z.object({ projectId: z.string() }))
+    .query(async ({ input, ctx }) => {
+      const canRead = await authorizeProject.hasProjectPermit(
+        { projectId: input.projectId, permit: "admin" },
+        ctx
+      );
+      return canRead
+        ? (ctx.deployment.getFormEmailAccess?.(input.projectId) ?? null)
+        : null;
+    }),
+
   getEntriToken: procedure.query(async ({ ctx }) => {
     try {
       const result = await ctx.entri.entryApi.getEntriToken();

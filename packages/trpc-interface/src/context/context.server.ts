@@ -58,6 +58,10 @@ type EntriContext = {
 
 type DeploymentContext = {
   deploymentTrpc: TrpcInterfaceClient["deployment"];
+  /** Self-hosting only: lets a published site send form emails. */
+  getFormEmailAccess?: (
+    projectId: string
+  ) => { url: string; token: string } | undefined;
   env: {
     BUILDER_ORIGIN: string;
     GITHUB_REF_NAME: string;

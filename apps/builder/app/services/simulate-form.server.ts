@@ -5,14 +5,12 @@ import {
   prepareManagedFormDraft,
   simulateManagedFormDraftSubmission,
 } from "@webstudio-is/project-build/runtime";
-import {
-  createCloudflareManagedFormEmailSenderWithUrl,
-  validateCloudflareManagedFormEmail,
-} from "@webstudio-is/sdk/form/server";
+import { validateCloudflareManagedFormEmail } from "@webstudio-is/sdk/form/server";
 import { createNodeProtectedResourceFetch } from "@webstudio-is/sdk/protected-resource-fetch-node";
 import { getDeniedResourceHostnames } from "@webstudio-is/sdk/protected-resource-fetch";
 import { getUserById } from "~/shared/db/user.server";
 import env from "~/env/env.server";
+import { createFormEmailSender } from "./form-email.server";
 
 /** Run the saved draft on the trusted Builder server, using Preview's Form engine. */
 export const simulateFormSubmission = async ({
@@ -114,13 +112,7 @@ export const simulateFormSubmission = async ({
     values,
     arrayNames,
     resourceFetch,
-    createEmailSender: (data) =>
-      createCloudflareManagedFormEmailSenderWithUrl(
-        env.EMAIL_SERVICE_URL,
-        env.TRPC_SERVER_API_TOKEN,
-        data,
-        projectId
-      ),
+    createEmailSender: (data) => createFormEmailSender(data, projectId),
     validateEmail: validateCloudflareManagedFormEmail,
   });
 };

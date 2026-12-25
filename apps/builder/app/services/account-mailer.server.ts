@@ -1,5 +1,4 @@
-import { createTransport } from "nodemailer";
-import { smtpConfig } from "./accounts-config.server";
+import { sendMail } from "./smtp.server";
 
 export type AccountMail = "invite" | "signup" | "reset";
 
@@ -29,23 +28,6 @@ const contents: Record<
   },
 };
 
-const createTransporter = (config: NonNullable<typeof smtpConfig>) =>
-  createTransport({
-    host: config.host,
-    port: config.port,
-    // Other ports upgrade the connection with STARTTLS.
-    secure: config.port === 465,
-    auth:
-      config.user === undefined
-        ? undefined
-        : { user: config.user, pass: config.password ?? "" },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-  });
-
-let transporter: ReturnType<typeof createTransporter> | undefined;
-
 export const sendAccountMail = async ({
   type,
   to,
@@ -55,13 +37,8 @@ export const sendAccountMail = async ({
   to: string;
   link: string;
 }) => {
-  if (smtpConfig === undefined) {
-    throw new Error("SMTP is not configured");
-  }
-  transporter ??= createTransporter(smtpConfig);
   const { subject, intro, action, expiry } = contents[type];
-  await transporter.sendMail({
-    from: smtpConfig.from,
+  await sendMail({
     to,
     subject,
     text: `${intro}\n\n${action}: ${link}\n\n${expiry}\n`,

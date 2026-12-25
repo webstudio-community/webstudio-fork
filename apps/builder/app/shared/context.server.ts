@@ -3,6 +3,7 @@ import { type AppContext } from "@webstudio-is/trpc-interface/index.server";
 import env from "~/env/env.server";
 import { authenticator } from "~/services/auth.server";
 import { trpcSharedClient } from "~/services/trpc.server";
+import { getFormEmailAccess } from "~/services/form-email-access.server";
 import { entryApi } from "./entri/entri-api.server";
 
 import { defaultPlanFeatures } from "@webstudio-is/plans";
@@ -175,6 +176,7 @@ const getRequestOrigin = (urlStr: string) => {
 const createDeploymentContext = (builderOrigin: string) => {
   const context: AppContext["deployment"] = {
     deploymentTrpc: trpcSharedClient.deployment,
+    getFormEmailAccess,
     env: {
       BUILDER_ORIGIN: getRequestOrigin(builderOrigin),
       GITHUB_REF_NAME: staticEnv.GITHUB_REF_NAME ?? "undefined",
