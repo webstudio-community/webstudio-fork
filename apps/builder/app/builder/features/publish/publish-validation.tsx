@@ -4,6 +4,7 @@ import { getPageById, getPagePath, ROOT_INSTANCE_ID } from "@webstudio-is/sdk";
 import {
   findPageAndSelectorByInstanceId,
   formatPrePublishAuditFinding,
+  getDefaultRenderMode,
   runPrePublishAudit,
   type PrePublishAuditFinding,
 } from "@webstudio-is/project-build/runtime";
@@ -201,6 +202,18 @@ const getPrePublishAudit = (renderMode?: string) =>
     renderMode:
       renderMode === "ssg" || renderMode === "ssr" ? renderMode : undefined,
   });
+
+export const getProjectDefaultRenderMode = () => {
+  const pages = $pages.get();
+  return pages === undefined
+    ? "ssg"
+    : getDefaultRenderMode({
+        pages,
+        instances: $instances.get(),
+        props: $props.get(),
+        resources: $resources.get(),
+      });
+};
 
 export const runPublishDiagnostics = async (
   projectId: Project["id"],

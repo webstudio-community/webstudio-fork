@@ -89,10 +89,8 @@ export const domainRouter = router({
           projectId: z.string(),
           domains: z.array(z.string()),
           destination: z.literal(publishedDeploymentDestination),
-          renderMode: z.enum(["ssg", "ssr"]).default("ssr"),
-          host: z
-            .enum(["local", "cloudflare", "coolify", "ssh"])
-            .default("local"),
+          renderMode: z.enum(["ssg", "ssr"]).optional(),
+          host: z.enum(["local", "cloudflare", "coolify", "ssh"]).optional(),
           coolifyWebhookUrl: z.string().optional(),
           coolifyWebhookToken: z.string().optional(),
         }),

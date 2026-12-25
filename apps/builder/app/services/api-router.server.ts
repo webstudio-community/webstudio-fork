@@ -21,6 +21,7 @@ import {
   getProjectPublishJob,
   getProjectPublishLog,
   listProjectDomains,
+  AmbiguousPublishModeError,
   listProjectPublishes,
   publishProject,
   publishStaticProject,
@@ -1202,6 +1203,9 @@ export const apiRouter = router({
               result.findings,
               allowPublishLogs
             ),
+            renderMode: result.renderMode,
+            host: result.host,
+            modeSource: result.modeSource,
             warning: result.deploymentNotImplemented
               ? "Publish was recorded locally, but the deployment service is not available in this environment."
               : undefined,
@@ -1215,6 +1219,9 @@ export const apiRouter = router({
                 allowPublishLogs
               ),
             };
+          }
+          if (error instanceof AmbiguousPublishModeError) {
+            return throwApiError("BAD_REQUEST", error.message);
           }
           throw error;
         }

@@ -228,6 +228,11 @@ const checkDeprecatedWebhookForms: PrePublishAuditCheck = ({
   return findings;
 };
 
+type SsgAuditContext = Pick<
+  PrePublishAuditContext,
+  "pages" | "instances" | "props" | "resources" | "renderMode"
+>;
+
 const checkProjectCustomCode: PrePublishAuditCheck = ({
   pages,
   projectSettings,
@@ -235,13 +240,13 @@ const checkProjectCustomCode: PrePublishAuditCheck = ({
   getProjectCustomCodeValidation((projectSettings?.meta ?? pages.meta)?.code)
     .findings;
 
-const checkSSGIncompatibleComponents: PrePublishAuditCheck = ({
+const checkSSGIncompatibleComponents = ({
   pages,
   instances,
   props,
   resources,
   renderMode,
-}) => {
+}: SsgAuditContext): PrePublishAuditFinding[] => {
   if (renderMode !== "ssg") {
     return [];
   }
@@ -305,6 +310,14 @@ const checkSSGIncompatibleComponents: PrePublishAuditCheck = ({
   }
   return findings;
 };
+
+/** Render mode of a site that was never published: static unless it needs a server. */
+export const getDefaultRenderMode = (
+  context: Omit<SsgAuditContext, "renderMode">
+): RenderMode =>
+  checkSSGIncompatibleComponents({ ...context, renderMode: "ssg" }).length > 0
+    ? "ssr"
+    : "ssg";
 
 const prePublishAuditChecks: PrePublishAuditCheck[] = [
   checkHtmlContentModel,
