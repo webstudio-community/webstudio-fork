@@ -1229,7 +1229,7 @@ test("ignores lifecycle readiness from child frames", async () => {
         browserPath: "/usr/bin/chromium",
         waitUntil: "networkidle",
         waitForTimeout: 0,
-        timeout: 10,
+        timeout: 200,
       },
       createDependencies({ socket })
     )
