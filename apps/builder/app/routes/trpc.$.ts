@@ -5,10 +5,6 @@ import { appRouter } from "~/services/trcp-router.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
 import { getTrpcResponseMeta } from "~/services/trpc-response-meta.server";
 import { ensureApiCsrf } from "~/services/api-auth.server";
-import { scheduleAssetTrashCleanup } from "~/services/asset-trash-cleanup.server";
-
-// The server has no startup hook, but it loads every route when it starts.
-scheduleAssetTrashCleanup();
 
 // Publish validation and batch page-copy asset imports (120s deadline plus
 // rollback headroom) need enough time to finish or clean up on Vercel before

@@ -10,8 +10,12 @@ import { logoutRouter } from "./logout-router.server";
 import { notificationRouter } from "./notification-router.server";
 import { workspaceRouter } from "./workspace-router.server";
 import { buildRouter } from "./build-router.server";
+import { scheduleAssetTrashCleanup } from "./asset-trash-cleanup.server";
 import { assetTrashRouter } from "./asset-trash-router.server";
 import { apiRouter } from "./api-router.server";
+
+// The server has no startup hook, but it loads every route when it starts.
+scheduleAssetTrashCleanup();
 
 export const appRouter = router({
   api: apiRouter,
