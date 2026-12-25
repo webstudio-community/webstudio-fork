@@ -3,7 +3,13 @@ import { mapBounded } from "@webstudio-is/content-engine/compiler";
 import type { AssetObjectRemover } from "./client";
 import { assertPostgrestSuccess } from "./patch-utils";
 
-export const deletedAssetRetentionDays = 30;
+export const trashRetentionDays = 30;
+
+/** Whatever was deleted before this date is erased by the cleanup. */
+export const getTrashExpiry = (now = new Date()) =>
+  new Date(
+    now.getTime() - trashRetentionDays * 24 * 60 * 60 * 1000
+  ).toISOString();
 
 const maxListedDeletedAssets = 500;
 const maxConcurrentFileDeletions = 4;
@@ -108,6 +114,23 @@ const deleteClaimedFiles = async (
   return results.filter(Boolean).length;
 };
 
+/** Keeps the files that an asset or a trash entry still uses. */
+export const deleteUnusedFiles = async (
+  names: string[],
+  client: Client,
+  store: AssetObjectRemover
+) => {
+  const claimed = await client.rpc("claim_deleted_files", {
+    file_names: names,
+  });
+  assertPostgrestSuccess(claimed);
+  await deleteClaimedFiles(
+    (claimed.data ?? []).map(({ name }) => name),
+    client,
+    store
+  );
+};
+
 export const deleteAssetForever = async (
   { projectId, assetId }: { projectId: string; assetId: string },
   client: Client,
@@ -124,15 +147,7 @@ export const deleteAssetForever = async (
   if (entry.data === null) {
     return;
   }
-  const claimed = await client.rpc("claim_deleted_files", {
-    file_names: [entry.data.name],
-  });
-  assertPostgrestSuccess(claimed);
-  await deleteClaimedFiles(
-    (claimed.data ?? []).map(({ name }) => name),
-    client,
-    store
-  );
+  await deleteUnusedFiles([entry.data.name], client, store);
 };
 
 export const cleanupDeletedAssets = async ({
@@ -146,9 +161,7 @@ export const cleanupDeletedAssets = async ({
   dryRun?: boolean;
   now?: Date;
 }) => {
-  const deletedBefore = new Date(
-    now.getTime() - deletedAssetRetentionDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const deletedBefore = getTrashExpiry(now);
   const claimed = await client.rpc("claim_deleted_files", {
     deleted_before: deletedBefore,
     dry_run: dryRun,

@@ -31,7 +31,7 @@ const assetInput = z.object({
   assetId: z.string(),
 });
 
-const isInstanceAdmin = async (ctx: AppContext) => {
+export const isInstanceAdmin = async (ctx: AppContext) => {
   if (ctx.authorization.type !== "user") {
     return false;
   }
@@ -48,6 +48,7 @@ const isInstanceAdmin = async (ctx: AppContext) => {
 
 const authorizeScope = async (
   scope: z.infer<typeof scopeInput>,
+  permit: "edit" | "build",
   ctx: AppContext
 ): Promise<DeletedAssetScope> => {
   if (scope.type === "instance" && (await isInstanceAdmin(ctx))) {
@@ -59,7 +60,7 @@ const authorizeScope = async (
   if (
     scope.type === "project" &&
     (await authorizeProject.hasProjectPermit(
-      { projectId: scope.projectId, permit: "edit" },
+      { projectId: scope.projectId, permit },
       ctx
     ))
   ) {
@@ -85,7 +86,7 @@ const authorizeAsset = async (
 export const assetTrashRouter = router({
   list: procedure.input(scopeInput).query(async ({ input, ctx }) => {
     try {
-      const scope = await authorizeScope(input, ctx);
+      const scope = await authorizeScope(input, "edit", ctx);
       const data = await loadDeletedAssets(scope, ctx.postgrest.client);
       return { success: true as const, data };
     } catch (error) {
@@ -119,15 +120,15 @@ export const assetTrashRouter = router({
           ctx.postgrest.client,
           createAssetClient()
         );
-        return { success: true as const };
+        return { success: true as const, data: undefined };
       } catch (error) {
         return createErrorResponse(error);
       }
     }),
 
-  empty: procedure.mutation(async ({ ctx }) => {
+  empty: procedure.input(scopeInput).mutation(async ({ input, ctx }) => {
     try {
-      const scope = await authorizeScope({ type: "instance" }, ctx);
+      const scope = await authorizeScope(input, "build", ctx);
       const { client } = ctx.postgrest;
       const store = createAssetClient();
       // One page per call keeps the request short; the client repeats it.

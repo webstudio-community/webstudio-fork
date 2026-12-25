@@ -88,7 +88,8 @@ const environment = z.object({
     .transform((val) => (val ? parseInt(val, 10) : 5))
     .pipe(z.number().int().nonnegative()),
 
-  // dry-run: only log the files that would be erased
+  // Applies to the whole trash: assets, projects and orphan published sites.
+  // dry-run: only log what would be erased
   ASSET_TRASH_CLEANUP: z.preprocess(
     emptyAsUndefined,
     z.enum(["on", "dry-run", "off"]).default("on")

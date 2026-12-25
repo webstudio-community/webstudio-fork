@@ -14,7 +14,8 @@ import type {
   AdminUser,
 } from "~/services/admin.server";
 import { dashboardPath } from "~/shared/router-utils";
-import { AssetTrash } from "~/shared/asset-trash/asset-trash";
+import { AssetTrash } from "~/shared/trash/asset-trash";
+import { ProjectTrash } from "~/shared/trash/project-trash";
 
 const cellStyle = {
   padding: theme.spacing[5],
@@ -265,6 +266,13 @@ export const Admin = ({
           <PlanForm key={plan.id} plan={plan} isBusy={isBusy} />
         ))}
       </Flex>
+
+      <Text variant="titles" as="h2">
+        Deleted projects
+      </Text>
+      <Box css={{ maxWidth: 960 }}>
+        <ProjectTrash scope="instance" />
+      </Box>
 
       <Text variant="titles" as="h2">
         Deleted assets

@@ -402,6 +402,39 @@ export type Database = {
           },
         ];
       };
+      DeletedProject: {
+        Row: {
+          deletedAt: string;
+          domain: string | null;
+          projectId: string;
+        };
+        Insert: {
+          deletedAt?: string;
+          domain?: string | null;
+          projectId: string;
+        };
+        Update: {
+          deletedAt?: string;
+          domain?: string | null;
+          projectId?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "DeletedProject_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: true;
+            referencedRelation: "DashboardProject";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "DeletedProject_projectId_fkey";
+            columns: ["projectId"];
+            isOneToOne: true;
+            referencedRelation: "Project";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       Domain: {
         Row: {
           createdAt: string;
@@ -1240,6 +1273,10 @@ export type Database = {
         Args: { from_date?: string; to_date?: string };
         Returns: undefined;
       };
+      delete_project_forever: {
+        Args: { project_id: string };
+        Returns: string[] | null;
+      };
       delete_asset_file_metadata_if_matches: {
         Args: {
           p_asset_id: string;
@@ -1367,6 +1404,10 @@ export type Database = {
       };
       restore_deleted_asset: {
         Args: { asset_id: string; project_id: string };
+        Returns: boolean;
+      };
+      restore_deleted_project: {
+        Args: { fallback_domain: string; project_id: string };
         Returns: boolean;
       };
       swap_asset_file: {

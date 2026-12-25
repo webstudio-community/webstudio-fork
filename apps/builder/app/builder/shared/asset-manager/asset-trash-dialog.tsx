@@ -8,7 +8,7 @@ import {
   DialogTitle,
   theme,
 } from "@webstudio-is/design-system";
-import { AssetTrash } from "~/shared/asset-trash/asset-trash";
+import { AssetTrash } from "~/shared/trash/asset-trash";
 import { $authPermit } from "~/shared/nano-states";
 import { $project } from "~/shared/sync/data-stores";
 import { onNextTransactionComplete } from "~/shared/sync/project-queue";

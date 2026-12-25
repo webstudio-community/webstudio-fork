@@ -47,9 +47,12 @@ describe("assetTrashRouter", () => {
     await expect(
       createCaller("user").list({ type: "instance" })
     ).resolves.toMatchObject({ success: false });
-    await expect(createCaller("user").empty()).resolves.toMatchObject({
-      success: false,
-    });
+    await expect(
+      createCaller("user").empty({ type: "instance" })
+    ).resolves.toMatchObject({ success: false });
+    await expect(
+      createCaller("user").empty({ type: "project", projectId: "other" })
+    ).resolves.toMatchObject({ success: false });
   });
 
   test("limits the account trash to the projects of the user", async () => {
@@ -62,6 +65,39 @@ describe("assetTrashRouter", () => {
     );
     await createCaller("user").list({ type: "account" });
     expect(ownerFilter).toBe("eq.user");
+  });
+
+  test("empties only the trash of the user with the account scope", async () => {
+    const deleted: Array<string | null> = [];
+    server.use(
+      db.get("DeletedAsset", ({ request }) => {
+        const owner = new URL(request.url).searchParams.get("project.userId");
+        return json(
+          owner === "eq.user"
+            ? [
+                {
+                  id: "asset",
+                  projectId: "mine",
+                  name: "a.png",
+                  filename: null,
+                  deletedAt: "2026-12-01T00:00:00.000Z",
+                  file: { size: 1 },
+                  project: { title: "Mine", isDeleted: false, userId: "user" },
+                },
+              ]
+            : []
+        );
+      }),
+      db.delete("DeletedAsset", ({ request }) => {
+        deleted.push(new URL(request.url).searchParams.get("projectId"));
+        return json({ name: "a.png" });
+      }),
+      db.post("rpc/claim_deleted_files", () => json([]))
+    );
+    await expect(
+      createCaller("user").empty({ type: "account" })
+    ).resolves.toMatchObject({ success: true });
+    expect(deleted).toEqual(["eq.mine"]);
   });
 
   test.each(["project", "account", "instance"] as const)(
