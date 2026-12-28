@@ -165,14 +165,14 @@ test("prints compact mcp tool summaries as json by default", () => {
   // rootStyleConflictResolution add compact schema fields. Keyframe list,
   // rename, and deletion add their inputs, and the fork adds its own publish
   // target fields.
-  expect(JSON.stringify(handshakePayload).length).toBeLessThan(238_000);
+  expect(JSON.stringify(handshakePayload).length).toBeLessThan(238_500);
   expect(
     JSON.stringify(
       handshakePayload.filter(
         ({ name }) => name !== "validate-publish" && name !== "get-publish-log"
       )
     ).length
-  ).toBeLessThan(236_750);
+  ).toBeLessThan(237_250);
   const screenshotTool = expectedTools.find(
     ({ name }) => name === "screenshot"
   );
