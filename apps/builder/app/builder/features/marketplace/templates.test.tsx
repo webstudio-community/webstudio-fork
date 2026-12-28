@@ -33,6 +33,8 @@ import {
   $styleSourceSelections,
 } from "~/shared/sync/data-stores";
 import { registerContainers } from "~/shared/sync/sync-stores";
+import { createTemplatePages } from "~/shared/marketplace/template";
+import type { MarketplaceOverviewItem } from "~/shared/marketplace/types";
 import { Templates } from "./templates";
 
 (
@@ -213,6 +215,23 @@ const createMarketplaceSectionData = (): WebstudioData => {
   };
 };
 
+const createMarketplaceItem = ({
+  name,
+  productCategory,
+}: {
+  name: string;
+  productCategory: "sectionTemplates" | "pageTemplates";
+}): MarketplaceOverviewItem => ({
+  name,
+  projectId: "marketplace-project",
+  category: productCategory,
+  author: "Test Author",
+  website: "",
+  issues: "",
+  description: "Test description for the marketplace item.",
+  authorizationToken: undefined,
+});
+
 const clickMarketplaceTemplate = (
   data: WebstudioData,
   {
@@ -231,11 +250,8 @@ const clickMarketplaceTemplate = (
       <TooltipProvider>
         <CollapsibleProvider initialOpen="*">
           <Templates
-            name={name}
-            projectId="marketplace-project"
-            productCategory={productCategory}
-            authorizationToken={undefined}
-            data={data}
+            item={createMarketplaceItem({ name, productCategory })}
+            pages={createTemplatePages(data)}
             onOpenChange={() => {}}
           />
         </CollapsibleProvider>

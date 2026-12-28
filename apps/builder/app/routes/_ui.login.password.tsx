@@ -22,7 +22,7 @@ import {
   minPasswordLength,
 } from "~/services/password.server";
 import { sessionStorage } from "~/services/session.server";
-import { ClientOnly } from "~/shared/client-only";
+import { ClientOnly } from "@webstudio-is/react-sdk/runtime";
 import { createContext } from "~/shared/context.server";
 import { dashboardPath, isDashboard } from "~/shared/router-utils";
 export { ErrorBoundary } from "~/shared/error/error-boundary";

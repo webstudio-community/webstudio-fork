@@ -26,7 +26,7 @@ import { privateNoStoreResponseHeaders } from "~/services/cache-control.server";
 import { allowedDestinations } from "~/services/destinations.server";
 import { preventCrossOriginCookie } from "~/services/no-cross-origin-cookie";
 import { redirect } from "~/services/no-store-redirect";
-import { ClientOnly } from "~/shared/client-only";
+import { ClientOnly } from "@webstudio-is/react-sdk/runtime";
 import { createContext } from "~/shared/context.server";
 import { adminPath, isDashboard, loginPath } from "~/shared/router-utils";
 export { ErrorBoundary } from "~/shared/error/error-boundary";
